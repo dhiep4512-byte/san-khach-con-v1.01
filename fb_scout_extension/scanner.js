@@ -1165,31 +1165,29 @@
 
   function processCommentQueue() {
     if (platform !== "facebook" || commentProcessing || !commentQueue.length) return;
-    const now = Date.now();
-    while (commentHourTimestamps.length && now - commentHourTimestamps[0] > 3600000) {
-      commentHourTimestamps.shift();
-    }
-    if (commentHourTimestamps.length >= 30) return;
-    const minWait = rnd(20000, 45000);
-    if (lastCommentTs && now - lastCommentTs < minWait) return;
 
     const task = commentQueue.shift();
-    if (!task || commentedIds.has(task.lead_id)) return;
+    if (!task || commentedIds.has(task.lead_id)) {
+      if (commentQueue.length) processCommentQueue();
+      return;
+    }
     const postEl = findBuyerPostElForTask(task);
-    if (!postEl) return;
+    if (!postEl) {
+      if (commentQueue.length) processCommentQueue();
+      return;
+    }
 
     commentProcessing = true;
     submitFbComment(postEl, task.text).then((ok) => {
       commentProcessing = false;
       if (ok) {
-        lastCommentTs = Date.now();
-        commentHourTimestamps.push(lastCommentTs);
         commentedIds.add(task.lead_id);
         if (commentedIds.size > 500) commentedIds.clear();
         try {
           chrome.runtime.sendMessage({ type: "prophunter_comment_done", payload: { lead_id: task.lead_id, text: task.text } }, () => void chrome.runtime.lastError);
         } catch (e) {}
       }
+      if (commentQueue.length) processCommentQueue();
     });
   }
 
