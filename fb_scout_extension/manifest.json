@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "PropHunter Scout v1.01",
+  "version": "1.01",
+  "description": "Quét bài đăng và bình luận tìm mua/thuê nhà trên Facebook, Threads, Instagram bằng Thorium rồi gửi về PropHunter v1.01",
+  "permissions": [
+    "alarms",
+    "tabs",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:5050/*",
+    "http://192.168.*.*:5050/*",
+    "https://www.facebook.com/*",
+    "https://web.facebook.com/*",
+    "https://www.threads.net/*",
+    "https://www.threads.com/*",
+    "https://www.instagram.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.facebook.com/*",
+        "https://web.facebook.com/*",
+        "https://www.threads.net/*",
+        "https://www.threads.com/*",
+        "https://www.instagram.com/*"
+      ],
+      "js": [
+        "scanner.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

@@ -1,0 +1,120 @@
+/**
+ * PropHunter v4.11 — Google Apps Script nhận dữ liệu từ nút "Đẩy Google Sheets"
+ * Tự động phân loại khách sang các tab riêng:
+ *   - Khách Mua   -> tab "KhachMua"
+ *   - Khách Thuê  -> tab "KhachThue"
+ *   - Chưa rõ     -> tab "KhachChuaRo" (nếu bài đăng không ghi rõ mua hay thuê)
+ *
+ * Cách cập nhật / cài đặt:
+ * 1. Mở file Google Sheets của bạn -> Tiện ích mở rộng (Extensions) -> Apps Script.
+ * 2. Xóa toàn bộ code cũ, dán toàn bộ đoạn code này vào và bấm Lưu (Ctrl + S).
+ * 3. Bấm Triển khai (Deploy) -> Quản lý các bản triển khai (Manage deployments)
+ *    -> Bấm biểu tượng cây bút (Chỉnh sửa / Edit) ở bản triển khai hiện tại
+ *    -> Tại mục Phiên bản (Version) chọn "Phiên bản mới" (New version) -> Bấm Triển khai (Deploy).
+ *    (Nếu cài lần đầu: chọn Triển khai -> Tùy chọn triển khai mới -> Ứng dụng web -> Tôi -> Bất kỳ ai).
+ */
+function getOrCreateSheet_(ss, name, headers) {
+  var sheet = ss.getSheetByName(name) || ss.insertSheet(name);
+  if (sheet.getLastRow() === 0 && headers.length) {
+    sheet.appendRow(headers);
+    sheet.getRange(1, 1, 1, headers.length).setFontWeight("bold");
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function getExistingIds_(sheet) {
+  var existing = {};
+  var lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    var ids = sheet.getRange(2, 2, lastRow - 1, 1).getValues();
+    for (var i = 0; i < ids.length; i++) {
+      if (ids[i][0]) existing[String(ids[i][0])] = true;
+    }
+  }
+  return existing;
+}
+
+function appendRowsToSheet_(sheet, toAdd) {
+  if (!toAdd || toAdd.length === 0) return;
+  var startRow = sheet.getLastRow() + 1;
+  // Giữ nguyên định dạng chữ cho cột 1 (Lần đẩy) và cột 5 (SĐT, không bị mất số 0 đầu)
+  sheet.getRange(startRow, 1, toAdd.length, 1).setNumberFormat("@");
+  sheet.getRange(startRow, 5, toAdd.length, 1).setNumberFormat("@");
+  sheet.getRange(startRow, 1, toAdd.length, toAdd[0].length).setValues(toAdd);
+}
+
+function doPost(e) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var data = JSON.parse(e.postData.contents);
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var headers = data.headers || [];
+    var rows = data.rows || [];
+
+    var buckets = {
+      "KhachMua": [],
+      "KhachThue": [],
+      "KhachChuaRo": []
+    };
+
+    for (var j = 0; j < rows.length; j++) {
+      var row = rows[j];
+      var demand = String(row[6] || "").trim().toLowerCase(); // Cột G (index 6): "Mua" hoặc "Thuê"
+      var target = "KhachChuaRo";
+      if (demand === "mua") {
+        target = "KhachMua";
+      } else if (demand === "thuê" || demand === "thue") {
+        target = "KhachThue";
+      }
+      buckets[target].push(row);
+    }
+
+    var totalAdded = 0;
+    var totalSkipped = 0;
+    var counts = { KhachMua: 0, KhachThue: 0, KhachChuaRo: 0 };
+
+    var sheetNames = ["KhachMua", "KhachThue", "KhachChuaRo"];
+    for (var s = 0; s < sheetNames.length; s++) {
+      var name = sheetNames[s];
+      var list = buckets[name];
+      if (!list || list.length === 0) continue;
+
+      var sheet = getOrCreateSheet_(ss, name, headers);
+      var existing = getExistingIds_(sheet);
+      var toAdd = [];
+
+      for (var k = 0; k < list.length; k++) {
+        var id = String(list[k][1] || "");
+        if (id && existing[id]) {
+          totalSkipped++;
+          continue;
+        }
+        toAdd.push(list[k]);
+        if (id) existing[id] = true;
+      }
+
+      appendRowsToSheet_(sheet, toAdd);
+      counts[name] = toAdd.length;
+      totalAdded += toAdd.length;
+    }
+
+    return ContentService.createTextOutput(JSON.stringify({
+      ok: true,
+      added: totalAdded,
+      skipped: totalSkipped,
+      added_mua: counts.KhachMua,
+      added_thue: counts.KhachThue,
+      added_chua_ro: counts.KhachChuaRo,
+      push_time: data.push_time || ""
+    })).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({
+      ok: false,
+      error: String(err)
+    })).setMimeType(ContentService.MimeType.JSON);
+  } finally {
+    lock.releaseLock();
+  }
+}

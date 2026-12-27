@@ -1,0 +1,1173 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PropHunter v1.01 — Săn khách &amp; chốt sale (Thorium)</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0e1522; --panel: #182235; --panel-2: #0b111c; --text: #eef2f8; --muted: #92a0b6;
+    --accent: #4cc2ff; --ok: #3ddc84; --warn: #f5b042; --danger: #ff6b6b; --border: #2b3a54;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); line-height: 1.45; font-size: 14px; }
+  button, select, input, textarea { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; font: inherit; font-size: 13px; }
+  textarea { width: 100%; resize: vertical; }
+  button { cursor: pointer; font-weight: 600; }
+  button:hover { border-color: var(--accent); }
+  button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, .lead-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button.primary { background: var(--accent); color: #04243a; border-color: transparent; }
+  button.success { background: var(--ok); color: #05301a; border-color: transparent; }
+  button.danger { background: rgba(255,107,107,.16); color: #ffc9c9; border-color: rgba(255,107,107,.45); }
+  button.on { outline: 2px solid var(--ok); }
+  a { color: var(--accent); }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 16px; background: var(--panel-2); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 20; }
+  .brand { font-weight: 700; font-size: 16px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .badge { font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+  .badge.ok { color: var(--ok); border-color: rgba(61,220,132,.45); }
+  .badge.off { color: var(--danger); border-color: rgba(255,107,107,.5); }
+  .badge.warn { color: var(--warn); border-color: rgba(245,176,66,.5); }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .tabs { display: flex; gap: 6px; padding: 8px 16px; background: var(--panel-2); border-bottom: 1px solid var(--border); overflow-x: auto; }
+  .tab-btn { background: transparent; border-color: transparent; color: var(--muted); white-space: nowrap; }
+  .tab-btn.active { background: var(--panel); color: var(--text); border-color: var(--border); }
+  .tab-cnt { display: inline-block; margin-left: 5px; padding: 1px 6px; border-radius: 999px; font-size: 11px; background: rgba(76,194,255,.16); color: #9fdcff; }
+  .tab-btn.active .tab-cnt { background: var(--accent); color: #04243a; }
+  .queue-bar { display: flex; gap: 6px; }
+  .queue-bar button { flex: 1; padding: 5px 8px; font-size: 12px; }
+  .grid-3 { display: grid; grid-template-columns: 340px 1fr 340px; gap: 12px; padding: 12px 16px; }
+  @media (max-width: 1150px) { .grid-3 { grid-template-columns: 1fr; } }
+  .col { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 120px); overflow-y: auto; }
+  @media (max-width: 1150px) { .col { max-height: none; } }
+  .box { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+  .box h4 { margin: 0 0 6px; font-size: 13px; color: var(--accent); }
+  .lead-card { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px; cursor: pointer; }
+  .lead-card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .lead-card.due { border-color: var(--warn); }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .meta { font-size: 12px; color: var(--muted); }
+  .pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(61,220,132,.18); color: #8ff0b8; }
+  .pill.mid { background: rgba(245,176,66,.2); color: #fcd34d; }
+  .pill.agent { background: rgba(255,107,107,.18); color: #ffb4b4; }
+  .pill.deal { background: rgba(76,194,255,.16); color: #9fdcff; }
+  .kv { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; font-size: 13px; }
+  .tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .script { font-size: 13px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 8px; margin: 4px 0 10px; white-space: pre-wrap; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border-bottom: 1px solid var(--border); padding: 7px 8px; text-align: left; vertical-align: top; }
+  th { color: var(--muted); font-size: 12px; font-weight: 600; }
+  .scroll-x { overflow-x: auto; }
+  .hidden { display: none !important; }
+  .page { padding: 14px 16px; display: grid; gap: 12px; }
+  .bar-row { display: grid; grid-template-columns: 130px 1fr 40px; gap: 8px; align-items: center; font-size: 12px; margin: 3px 0; }
+  .bar { height: 10px; background: var(--panel); border-radius: 5px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--accent); }
+  .hours { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; align-items: end; height: 80px; }
+  .hours i { display: block; background: var(--accent); min-height: 2px; border-radius: 2px 2px 0 0; }
+  .toast { position: fixed; bottom: 16px; right: 16px; z-index: 50; background: #0b111c; border: 1px solid var(--accent); padding: 10px 14px; border-radius: 8px; font-size: 13px; max-width: 80vw; }
+  .note { font-size: 12px; border-left: 2px solid var(--border); padding-left: 8px; margin: 4px 0; color: #cdd7e6; }
+  .grid-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; align-items: end; }
+  label.l { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 3px; }
+  .lead-card.late { border-color: var(--danger); }
+  .pill.late { background: rgba(255,107,107,.2); color: #ffb4b4; }
+  .spark { display: inline-flex; align-items: flex-end; gap: 1px; height: 24px; min-width: 70px; }
+  .spark i { display: block; flex: 1; min-width: 2px; background: var(--accent); border-radius: 1px 1px 0 0; }
+  .tg { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .tg.up { background: rgba(61,220,132,.18); color: #8ff0b8; }
+  .tg.down { background: rgba(255,107,107,.18); color: #ffb4b4; }
+  .tg.flat { background: rgba(146,160,182,.18); color: var(--muted); }
+  .tg.warn { background: rgba(245,176,66,.2); color: #fcd34d; }
+  .heat td.c { text-align: center; min-width: 74px; }
+  .seg button.on { background: var(--accent); color: #04243a; border-color: transparent; outline: none; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+  tr.inv-closed { opacity: 0.48; }
+  tr.inv-closed td:first-child b { text-decoration: line-through; }
+  @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span>PropHunter v1.01</span>
+    <span id="bridgeStatus" class="badge off">Bridge: đang kiểm tra…</span>
+    <span id="dueBadge" class="badge warn hidden"></span>
+    <span id="lateBadge" class="badge off hidden"></span>
+    <span id="statBadge" class="badge">Hôm nay: 0 quét · 0 khách</span>
+  </div>
+  <div class="controls">
+    <button id="btnPause" class="success" onclick="togglePause()">Đang quét (Bấm để dừng)</button>
+    <button id="btnAutoComment" class="on" onclick="toggleAutoComment()">Tự comment: BẬT</button>
+    <button id="btnSheet" class="primary" onclick="pushSheet('new')">Đẩy Google Sheets</button>
+    <button id="btnSound" onclick="enableAlerts()">Bật âm thanh &amp; thông báo</button>
+    <button id="btnLive" class="on" onclick="toggleLive()">Trực chiến: BẬT</button>
+    <button id="btnFocus" onclick="toggleFocus()">Tập trung sâu: TẮT</button>
+    <button id="btnVoice" class="on" onclick="toggleVoice()">Giọng nói: BẬT</button>
+  </div>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button class="tab-btn active" data-tab="workspace" onclick="switchTab('workspace')">Săn khách &amp; chốt sale <span id="tabNewCnt" class="tab-cnt">0</span></button>
+  <button class="tab-btn" data-tab="contacted" onclick="switchTab('contacted')">Đã nhắn tin <span id="tabContactedCnt" class="tab-cnt">0</span></button>
+  <button class="tab-btn" data-tab="inventory" onclick="switchTab('inventory')">Kho hàng</button>
+  <button class="tab-btn" data-tab="report" onclick="switchTab('report')">Báo cáo</button>
+  <button class="tab-btn" data-tab="market" onclick="switchTab('market')">Nhu cầu thị trường</button>
+  <button class="tab-btn" data-tab="links" onclick="switchTab('links')">Link nhóm FB</button>
+  <button class="tab-btn" data-tab="settings" onclick="switchTab('settings')">Cài đặt</button>
+</nav>
+
+<!-- TAB 1 -->
+<div id="tab-workspace" class="grid-3">
+  <div class="col">
+    <div class="queue-bar seg">
+      <button id="qBtnNew" class="on" onclick="switchTab('workspace')">Chưa nhắn (<span id="qNewCnt">0</span>)</button>
+      <button id="qBtnContacted" onclick="switchTab('contacted')">Đã nhắn tin (<span id="qContactedCnt">0</span>)</button>
+    </div>
+    <div class="row"><strong id="leadCount">Khách chưa nhắn</strong>
+      <select id="sortBy" onchange="renderLeads()"><option value="new">Mới nhất</option><option value="score">Điểm cao nhất</option><option value="urgent">Ưu tiên quá hạn</option></select>
+    </div>
+    <div class="tools">
+      <select id="fStage" class="hidden" onchange="renderLeads()"></select>
+      <select id="fDeal" onchange="renderLeads()"><option value="all">Mua + Thuê</option><option value="mua">Chỉ mua</option><option value="thue">Chỉ thuê</option></select>
+      <select id="fSource" onchange="renderLeads()"><option value="all">Bài đăng + Bình luận</option><option value="post">Chỉ bài đăng</option><option value="comment">Chỉ bình luận</option></select>
+      <select id="fPlat" onchange="renderLeads()"><option value="all">Mọi nền tảng</option><option value="facebook">Facebook</option><option value="threads">Threads</option><option value="instagram">Instagram</option><option value="nhập tay">Nhập tay</option></select>
+      <select id="fScore" onchange="renderLeads()"><option value="0">Mọi điểm</option><option value="6">Từ 6</option><option value="8">Từ 8</option></select>
+      <label class="meta" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input id="fPhone" type="checkbox" onchange="renderLeads()" /> Có SĐT</label>
+    </div>
+    <input id="fSearch" placeholder="Tìm tên, SĐT, nội dung…" oninput="renderLeads()" />
+    <details class="box">
+      <summary>Nhập tay một bài để test</summary>
+      <input id="qAuthor" placeholder="Tên khách" style="width:100%;margin:6px 0" />
+      <input id="qUrl" placeholder="Link trang cá nhân (nếu có)" style="width:100%;margin-bottom:6px" />
+      <textarea id="qContent" rows="3" placeholder="Cần tìm mua nhà khu Đống Đa tài chính 6.5 tỷ, 4 tầng…"></textarea>
+      <button class="primary" style="width:100%;margin-top:6px" onclick="addManual()">Phân tích và thêm</button>
+    </details>
+    <div id="leadsList" style="display:flex;flex-direction:column;gap:8px"></div>
+  </div>
+
+  <div class="col" id="detailCol"></div>
+
+  <div class="col">
+    <div class="box">
+      <h4>Phím tắt (khi không đang gõ)</h4>
+      <div class="meta" style="margin-bottom:8px"><b>R</b> đọc · <b>C</b> copy tin nhắn · <b>U</b> copy link+SĐT · <b>Z</b> mở Zalo · <b>D</b> đã nhắn tin · <b>L</b> rác/chặn</div>
+      <div class="tools">
+        <button onclick="speakSelected()">[R] Đọc</button>
+        <button class="primary" onclick="copyScript('dm')">[C] Copy tin nhắn</button>
+        <button onclick="copyContact()">[U] Link + SĐT</button>
+        <button onclick="openZalo()">[Z] Zalo</button>
+        <button class="success" onclick="markContacted()">[D] Đã nhắn tin</button>
+        <button class="danger" onclick="markSpam()">[L] Rác</button>
+      </div>
+    </div>
+    <div class="box"><h4>Đến hạn chăm lại</h4><div id="followupBox" class="meta">Chưa có khách đến hạn.</div></div>
+    <div class="box"><h4>Nhật ký phiên làm việc</h4><div id="activityLog" class="meta" style="display:flex;flex-direction:column;gap:4px"></div></div>
+  </div>
+</div>
+
+<!-- TAB 2 -->
+<div id="tab-inventory" class="page hidden">
+  <div class="box">
+    <div class="row">
+      <div class="tools seg">
+        <span class="meta">Hiển thị kho hàng:</span>
+        <button class="inv-filter on" data-f="all" onclick="setInvFilter('all')">Cả 2 mục</button>
+        <button class="inv-filter" data-f="ban" onclick="setInvFilter('ban')">Mục Bán (<span id="invBanTabCnt">0</span>)</button>
+        <button class="inv-filter" data-f="thue" onclick="setInvFilter('thue')">Mục Cho thuê (<span id="invThueTabCnt">0</span>)</button>
+      </div>
+      <label class="meta" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer">
+        <input id="invHideClosed" type="checkbox" checked onchange="renderInventory()" /> Ẩn căn đã bán / đã cho thuê
+      </label>
+    </div>
+  </div>
+
+  <div id="invBanBox" class="box">
+    <h4>Mục Bán (<span id="invBanCnt">0</span> căn còn hàng)</h4>
+    <div style="margin-bottom:10px">
+      <div class="meta" style="margin-bottom:4px">Dán trực tiếp các dòng từ Excel / Google Sheets (cột: <b>Ngày | Mã | Đường | Diện tích | Tầng | Mặt tiền | Giá | Quận</b>) rồi bấm Lưu:</div>
+      <textarea id="bulkBan" rows="4" placeholder="3/6/26&#9;0103.8.10&#9;Pháo Đài Láng&#9;33/35T2&#9;5&#9;5&#9;10&#9;Đống Đa"></textarea>
+      <div class="tools" style="margin-top:6px">
+        <button class="primary" onclick="bulkSaveInventory('ban')">Lưu danh sách Bán</button>
+        <label class="meta" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer">
+          <input id="syncBan" type="checkbox" /> Tự đánh dấu “Đã bán” với căn không còn trong bảng dán
+        </label>
+      </div>
+    </div>
+    <div class="scroll-x"><table>
+      <thead><tr><th>Mã / Đường</th><th>Quận</th><th>Giá (tỷ)</th><th>DT</th><th>Tầng</th><th>Trạng thái</th><th></th></tr></thead>
+      <tbody id="invBodyBan"></tbody>
+    </table></div>
+  </div>
+
+  <div id="invThueBox" class="box">
+    <h4>Mục Cho thuê (<span id="invThueCnt">0</span> căn còn hàng)</h4>
+    <div style="margin-bottom:10px">
+      <div class="meta" style="margin-bottom:4px">Dán trực tiếp các dòng từ bảng nguồn (cột: <b>ID | Thời Gian | Nhóm Zalo | Mã tin | Địa Chỉ | Ngõ | Địa chỉ chữ | Quận/Huyện | Loại phòng | Giá | Diện Tích</b>) rồi bấm Lưu:</div>
+      <textarea id="bulkThue" rows="4" placeholder="527&#9;2026-12-08&#9;STAR HOMES 3&#9;ST807&#9;số 15 ngõ 32/101/9 Đỗ Đức Dục&#9;32&#9;Đỗ Đức Dục&#9;Nam Từ Liêm&#9;1N1K&#9;3.75 triệu/tháng&#9;25"></textarea>
+      <div class="tools" style="margin-top:6px">
+        <button class="primary" onclick="bulkSaveInventory('thue')">Lưu danh sách Cho thuê</button>
+        <label class="meta" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer">
+          <input id="syncThue" type="checkbox" /> Tự đánh dấu “Đã cho thuê” với căn không còn trong bảng dán
+        </label>
+      </div>
+    </div>
+    <div class="scroll-x"><table>
+      <thead><tr><th>Mã tin / Địa chỉ</th><th>Quận</th><th>Giá (triệu/tháng)</th><th>DT</th><th>Tầng</th><th>Trạng thái</th><th></th></tr></thead>
+      <tbody id="invBodyThue"></tbody>
+    </table></div>
+  </div>
+
+  <details class="box">
+    <summary>Hoặc nhập lẻ từng căn</summary>
+    <div class="grid-form" style="margin-top:8px">
+      <div><label class="l">Loại</label><select id="invDeal" onchange="syncPriceLabel()"><option value="ban">Bán</option><option value="thue">Cho thuê</option></select></div>
+      <div><label class="l">Tên / mã căn</label><input id="invTitle" placeholder="Quan Hoa 4T" /></div>
+      <div><label class="l">Quận</label><input id="invDistrict" list="districtList" placeholder="Cầu Giấy" /><datalist id="districtList"></datalist></div>
+      <div><label class="l" id="invPriceLabel">Giá (tỷ)</label><input id="invPrice" type="number" step="0.1" min="0" /></div>
+      <div><label class="l">Diện tích (m²)</label><input id="invArea" type="number" min="0" /></div>
+      <div><label class="l">Số tầng</label><input id="invFloors" type="number" min="0" /></div>
+      <div><label class="l">Link ảnh/tài liệu</label><input id="invLink" placeholder="https://…" /></div>
+      <div><button class="primary" style="width:100%" onclick="addInventory()">Lưu căn</button></div>
+    </div>
+  </details>
+</div>
+
+<!-- TAB 3 -->
+<div id="tab-report" class="page hidden"><div id="reportBox"></div></div>
+
+<!-- TAB MARKET -->
+<div id="tab-market" class="page hidden">
+  <div class="box"><div class="tools seg"><span class="meta">Khoảng thời gian phân tích:</span>
+    <button class="mk-days" data-d="7" onclick="setMarketDays(7)">7 ngày</button>
+    <button class="mk-days" data-d="30" onclick="setMarketDays(30)">30 ngày</button>
+    <button class="mk-days" data-d="90" onclick="setMarketDays(90)">90 ngày</button>
+    <button class="mk-days" data-d="180" onclick="setMarketDays(180)">180 ngày</button></div></div>
+  <div id="marketBox" style="display:grid;gap:12px"></div>
+</div>
+
+<!-- TAB LINKS -->
+<div id="tab-links" class="page hidden">
+  <div class="box" style="max-width:760px">
+    <h4>Mở sẵn link nhóm Facebook / Threads / Instagram khi bấm Run</h4>
+    <div class="meta">Dán link các nhóm Facebook mục tiêu vào ô bên dưới (<b>mỗi dòng 1 link</b>), sau đó bấm <b>Lưu danh sách link</b>. Từ các lần sau, khi bấm <code>RUN_1MAY.bat</code> (Windows) hoặc chạy <code>./run_thorium.sh</code> (Linux Cloud), trình duyệt <b>Thorium</b> sẽ tự động mở đúng các tab này bằng profile riêng.</div>
+    <label style="display:inline-flex;align-items:center;gap:6px;margin-top:10px;cursor:pointer">
+      <input id="lnAutoChrono" type="checkbox" checked />
+      <span>Tự động thêm sắp xếp <b>Bài viết mới nhất</b> (<code>?sorting_setting=CHRONOLOGICAL</code>) cho link nhóm Facebook</span>
+    </label>
+
+    <label class="l">Cửa sổ Thorium 1 — Máy 1 (mỗi dòng 1 link, tối đa 50 link)</label>
+    <textarea id="lnMay1" rows="8" placeholder="https://www.facebook.com/groups/ten_nhom_1/&#10;https://www.facebook.com/groups/ten_nhom_2/&#10;https://www.threads.net/"></textarea>
+
+    <label class="l">Cửa sổ Thorium 2 — Máy 1 (mỗi dòng 1 link, tối đa 50 link, tuỳ chọn)</label>
+    <textarea id="lnMay1Edge2" rows="6" placeholder="https://www.facebook.com/groups/ten_nhom_3/&#10;https://www.facebook.com/groups/ten_nhom_4/"></textarea>
+
+    <div class="tools" style="margin-top:12px;flex-wrap:wrap">
+      <button class="primary" onclick="saveLaunchLinks()">Lưu danh sách link</button>
+      <button class="success" onclick="openLaunchLinks('may1')">Mở Thorium 1</button>
+      <button class="success" onclick="openLaunchLinks('may1_edge2')">Mở Thorium 2</button>
+    </div>
+    <div id="lnStatus" class="meta" style="margin-top:8px"></div>
+  </div>
+  <div class="box" style="max-width:760px">
+    <h4>Mẹo để máy chủ Cloud (GCP / Azure) chạy mượt 24/7</h4>
+    <div class="meta">• Hỗ trợ tối đa <b>50 link</b> mỗi cửa sổ Thorium (tuỳ cấu hình RAM của VM).<br>
+    • Lần đầu chạy <code>RUN_1MAY.bat</code> hoặc <code>./run_thorium.sh</code>, bạn chỉ cần đăng nhập tài khoản phụ và nạp Extension <b>1 lần duy nhất</b>. Các lần sau Thorium tự nhớ đăng nhập.</div>
+  </div>
+</div>
+
+<!-- TAB 4 -->
+<div id="tab-settings" class="page hidden">
+  <div class="box" style="max-width:720px">
+    <h4>Telegram</h4>
+    <label class="l">Bot Token <span id="tokenState" class="meta"></span></label>
+    <input id="tgToken" type="password" autocomplete="off" style="width:100%" placeholder="Để trống nếu giữ token đang lưu" />
+    <label class="l">Chat ID</label><input id="tgChat" style="width:100%" />
+    <div class="tools" style="margin-top:8px">
+      <span class="meta">Gửi khi điểm ≥</span><input id="tgMin" type="number" min="1" max="10" style="width:70px" />
+      <span class="meta">Báo cáo lúc (giờ)</span><input id="tgHour" type="number" min="0" max="23" style="width:70px" />
+    </div>
+  </div>
+  <div class="box" style="max-width:720px">
+    <h4>Google Sheets (đẩy dữ liệu theo lần bấm)</h4>
+    <div class="meta">Mỗi lần bấm đẩy sẽ tự động ghi cột <b>Lần đẩy</b> theo định dạng <code>dd/mm/yyyy - HH:MM</code> và chống trùng theo ID khách. Xem mã nguồn Apps Script trong file <code>google_apps_script.txt</code>.</div>
+    <label class="l">Link Web App (Google Apps Script)</label>
+    <input id="gsheetUrl" style="width:100%" placeholder="https://script.google.com/macros/s/…/exec" />
+    <div id="gsheetLast" class="meta" style="margin-top:6px">Chưa đẩy lần nào.</div>
+    <div class="tools" style="margin-top:8px">
+      <button class="primary" onclick="pushSheet('new')">Đẩy khách mới ngay</button>
+      <button onclick="pushSheet('all')">Đẩy lại toàn bộ</button>
+    </div>
+  </div>
+  <div class="box" style="max-width:720px">
+    <h4>Tốc độ phản hồi</h4>
+    <div class="tools"><span class="meta">Nhắc khi khách chưa được liên hệ sau</span><input id="slaMin" type="number" min="0" max="1440" style="width:80px" />
+      <span class="meta">phút (0 = tắt), áp dụng cho khách từ</span><input id="slaScore" type="number" min="1" max="10" style="width:70px" /><span class="meta">điểm</span></div>
+  </div>
+  <div class="box" style="max-width:720px">
+    <h4>Khoảng giá (dùng cho tab Nhu cầu thị trường)</h4>
+    <div class="meta">Nhập các mốc cách nhau bằng dấu cách hoặc dấu phẩy, tăng dần. Số lẻ dùng dấu chấm (ví dụ 2.5). Hệ thống tự tạo các khoảng “Dưới mốc đầu”, giữa các mốc, và “Trên mốc cuối”. Đổi mốc xong, dữ liệu cũ cũng được xếp lại theo mốc mới.</div>
+    <label class="l">Mua: mốc giá (tỷ đồng)</label><input id="edgeBuy" type="text" placeholder="3, 5, 7, 10" style="width:100%" />
+    <label class="l">Thuê: mốc giá (triệu đồng/tháng)</label><input id="edgeRent" type="text" placeholder="5, 10, 20" style="width:100%" />
+  </div>
+  <div class="box" style="max-width:720px">
+    <h4>Bộ lọc tự học</h4>
+    <label><input id="mlEnabled" type="checkbox" /> Tự cộng/trừ điểm dựa trên các lần bạn bấm Rác, Không hợp, Đã liên hệ, Đã hẹn xem</label>
+    <div id="mlBox" class="meta" style="margin-top:8px">Đang tải…</div>
+    <div class="tools" style="margin-top:8px"><button onclick="trainMl()">Huấn luyện lại ngay</button></div>
+    <div id="mlDropped" style="margin-top:8px"></div>
+  </div>
+  <div class="box" style="max-width:720px">
+    <h4>Tự động chạy và tắt theo giờ đã chọn</h4>
+    <label><input id="schedEnabled" type="checkbox" /> Bật lịch tự động chạy và tắt quét theo giờ</label>
+    <div class="tools" style="margin-top:8px">
+      <span class="meta">Giờ bắt đầu chạy</span><input id="schedStart" type="time" value="08:00" style="width:120px" />
+      <span class="meta">Giờ tự động tắt</span><input id="schedEnd" type="time" value="22:00" style="width:120px" />
+    </div>
+    <label style="display:block;margin-top:8px"><input id="schedBrowser" type="checkbox" /> Tự động mở/đóng trình duyệt Thorium khi đến giờ chạy/tắt</label>
+    <div id="schedStatus" class="meta" style="margin-top:6px"></div>
+  </div>
+  <div class="box" style="max-width:720px">
+    <h4>Tự động bình luận theo mẫu</h4>
+    <label><input id="autoCommentEnabled" type="checkbox" /> Tự động bình luận vào bài viết Facebook vừa bắt được khách</label>
+    <div class="tools" style="margin-top:8px">
+      <span class="meta">Áp dụng cho khách từ</span><input id="autoCommentMinScore" type="number" min="1" max="10" style="width:70px" /><span class="meta">điểm trở lên · Giãn cách an toàn 20–45 giây/lượt (tối đa 30 lượt/giờ)</span>
+    </div>
+    <label class="l">Danh sách mẫu tự comment của bạn (các mẫu cách nhau bằng một dòng chỉ có <code>---</code>; hệ thống chỉ random nguyên văn trong đây, không tự sửa nội dung)</label>
+    <textarea id="autoCommentTpls" rows="5" placeholder="Mình có phòng đúng nhu cầu bạn tìm, check ib mình nhé!&#10;---&#10;Bạn ơi check tin nhắn chờ giúp mình nha, bên mình có căn hợp lý lắm ạ."></textarea>
+  </div>
+  <div class="box" style="max-width:720px">
+    <h4>Bộ lọc (mỗi dòng một từ khóa; gõ có dấu hay không dấu đều được)</h4>
+    <div class="tools"><span class="meta">Điểm tối thiểu để lưu</span><input id="minSave" type="number" min="1" max="10" style="width:70px" />
+      <span class="meta">Bỏ bài cũ hơn (giờ)</span><input id="maxAge" type="number" min="1" style="width:90px" /></div>
+    <label class="l">Từ khóa ý định mua/thuê (bắt buộc có ít nhất một)</label><textarea id="kwIntent" rows="5"></textarea>
+    <label class="l">Từ khóa loại trừ (bài rao bán, môi giới, spam)</label><textarea id="kwExclude" rows="5"></textarea>
+    <label class="l">Cụm từ nghi môi giới (trừ 3 điểm)</label><textarea id="kwAgent" rows="3"></textarea>
+    <label class="l">Quận cần nhận diện</label><textarea id="kwDistricts" rows="3"></textarea>
+    <label class="l">Quận ưu tiên (+2 điểm)</label><textarea id="kwPriority" rows="2"></textarea>
+  </div>
+  <div class="box" style="max-width:720px">
+    <h4>Mẫu tin nhắn (các mẫu cách nhau bằng một dòng chỉ có ---)</h4>
+    <div class="meta">Biến dùng được: {ten} {khu} {taichinh} {can} {loai}</div>
+    <label class="l">Bình luận mở lời</label><textarea id="tplComment" rows="6"></textarea>
+    <label class="l">Tin nhắn Zalo / Inbox</label><textarea id="tplDm" rows="6"></textarea>
+  </div>
+  <div class="tools"><button class="primary" onclick="saveConfig()">Lưu cài đặt</button>
+    <button onclick="testTelegram()">Gửi thử Telegram</button>
+    <a href="/api/export.csv"><button>Xuất CSV</button></a>
+    <button onclick="backupNow()">Sao lưu ngay</button></div>
+  <div class="box" style="max-width:720px"><h4>Tác giả đã chặn</h4><div id="blockedBox" class="meta">Chưa có.</div></div>
+</div>
+
+<div id="toast" class="toast hidden" role="status"></div>
+
+<script>
+"use strict";
+const STAGES = ["Mới bắt", "Đã nhắn/gọi", "Đã hẹn xem nhà", "Đã chốt", "Không hợp"];
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const safeUrl = (u) => (/^https?:\/\//i.test(u || "") ? u : "");
+function viewTabUrl(u) {
+  const s = safeUrl(u);
+  if (!s) return "";
+  try {
+    const obj = new URL(s);
+    if (/(?:facebook\.com|threads\.net|threads\.com|instagram\.com)$/i.test(obj.hostname)) {
+      obj.hash = obj.hash ? (obj.hash.includes("ph_view=1") ? obj.hash : obj.hash + "&ph_view=1") : "ph_view=1";
+      return obj.toString();
+    }
+  } catch (e) {}
+  return s;
+}
+function isSpecificFbPost(u) {
+  return /\/(posts|permalink)\//i.test(u || "") || /pfbid[a-z0-9]+/i.test(u || "") || /[?&](?:multi_permalinks|story_fbid|comment_id)=/i.test(u || "");
+}
+function groupSearchFallback(l) {
+  const s = safeUrl(l.url);
+  if (!s || isSpecificFbPost(s)) return "";
+  const m = s.match(/^(https?:\/\/[^/]+\/groups\/[^/?#]+)/i);
+  if (!m || /\/groups\/feed$/i.test(m[1])) return "";
+  const q = (l.author && !/^(thành viên|khách|user)/i.test(l.author)) ? l.author : (l.content || "").split(/\s+/).slice(0, 6).join(" ");
+  if (!q) return "";
+  return `${m[1]}/search/?q=${encodeURIComponent(q)}#ph_view=1`;
+}
+
+const leads = new Map();
+let lastRev = 0, firstLoad = false, selectedId = null, config = null, inventory = [], stats = null, workspaceMode = "new";
+let ui = { live: true, focus: false, voice: true, alerts: false };
+const scriptPick = {};
+const matchCache = {};
+const logs = [];
+let audioCtx = null;
+
+try { ui = { ...ui, ...JSON.parse(localStorage.getItem("ph_ui") || "{}"), alerts: false }; } catch (e) {}
+function saveUi() { try { localStorage.setItem("ph_ui", JSON.stringify(ui)); } catch (e) {} }
+
+async function api(path, opts = {}) {
+  const o = { cache: "no-store", ...opts };
+  if (o.method && o.method !== "GET") {
+    o.headers = { "Content-Type": "application/json", ...(o.headers || {}) };
+    o.body = o.body === undefined ? "{}" : (typeof o.body === "string" ? o.body : JSON.stringify(o.body));
+  }
+  const r = await fetch(path, o);
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+function toast(msg) {
+  const el = $("#toast"); el.textContent = msg; el.classList.remove("hidden");
+  clearTimeout(window._tt); window._tt = setTimeout(() => el.classList.add("hidden"), 2800);
+}
+function addLog(text) {
+  const t = new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+  logs.unshift(`[${t}] ${text}`); logs.length = Math.min(logs.length, 25);
+  $("#activityLog").innerHTML = logs.map((x) => `<div>${esc(x)}</div>`).join("");
+}
+const PLAT = { facebook: "Facebook", threads: "Threads", instagram: "Instagram" };
+const DEAL = { mua: "Mua", thue: "Thuê" };
+
+/* ---------- định dạng ---------- */
+function fmtM(v) { return v == null ? "" : v >= 1000 ? `${+(v / 1000).toFixed(2)} tỷ` : `${+v.toFixed(1)} triệu`; }
+function fmtBudget(l) {
+  if (l.bmin == null) return "Chưa nêu rõ";
+  return l.bmin === l.bmax ? "~" + fmtM(l.bmin) : `${fmtM(l.bmin)} – ${fmtM(l.bmax)}`;
+}
+function ago(ts) {
+  const s = Math.max(0, Date.now() / 1000 - ts);
+  if (s < 90) return "vừa xong"; if (s < 3600) return Math.round(s / 60) + " phút trước";
+  if (s < 86400) return Math.round(s / 3600) + " giờ trước"; return Math.round(s / 86400) + " ngày trước";
+}
+function isDue(l) { return l.stage === "Đã nhắn/gọi" && l.followup_ts && Date.now() / 1000 >= l.followup_ts; }
+function slaMin() { return config ? config.sla_minutes : 15; }
+function slaScore() { return config ? config.sla_min_score : 8; }
+function waitMin(l) { return Math.max(0, Math.floor((Date.now() / 1000 - l.created_ts) / 60)); }
+function needsSla(l) { return l.stage === "Mới bắt" && slaMin() > 0 && l.score >= slaScore(); }
+function isLate(l) { return needsSla(l) && waitMin(l) >= slaMin(); }
+function isUrgent(l) { return isDue(l) || isLate(l); }
+function fmtDur(m) { if (m == null) return "—"; if (m < 60) return `${Math.round(m)} phút`; if (m < 1440) return `${+(m / 60).toFixed(1)} giờ`; return `${+(m / 1440).toFixed(1)} ngày`; }
+function slaPill(l) { return needsSla(l) ? `<span class="pill ${isLate(l) ? "late" : "deal"}">${isLate(l) ? "Quá hạn " : "Chờ "}${fmtDur(waitMin(l))}</span>` : ""; }
+function respText(l) {
+  if (l.contacted_ts) return `Liên hệ sau ${fmtDur(Math.max(0, (l.contacted_ts - l.created_ts) / 60))}`;
+  if (l.stage === "Mới bắt") return isLate(l) ? `<span style="color:var(--danger)">Đang chờ ${fmtDur(waitMin(l))} (quá hạn)</span>` : `Đang chờ ${fmtDur(waitMin(l))}`;
+  return "—";
+}
+function firstName(l) {
+  const a = (l.author || "").trim();
+  if (!a || /^(thành viên|khách|user)/i.test(a)) return "bạn";
+  const w = a.split(/\s+/); return w[w.length - 1];
+}
+
+/* ---------- âm thanh / giọng nói / thông báo ---------- */
+function enableAlerts() {
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (e) {}
+  if ("Notification" in window && Notification.permission === "default") Notification.requestPermission();
+  ui.alerts = true; $("#btnSound").textContent = "Âm thanh &amp; thông báo: đã bật".replace("&amp;", "&"); $("#btnSound").classList.add("on");
+  beep(); toast("Đã bật âm thanh và thông báo.");
+}
+function beep() {
+  if (ui.focus || !audioCtx) return;
+  try {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = "sine"; o.frequency.value = 880; g.gain.value = 0.08; o.connect(g); g.connect(audioCtx.destination);
+    o.start(); setTimeout(() => o.stop(), 180);
+  } catch (e) {}
+}
+function speak(text) {
+  if (!ui.voice || ui.focus || !ui.alerts || !("speechSynthesis" in window)) return;
+  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = "vi-VN"; speechSynthesis.speak(u);
+}
+function notify(title, body) {
+  if (ui.focus || !ui.alerts || !("Notification" in window) || Notification.permission !== "granted") return;
+  try { new Notification(title, { body }); } catch (e) {}
+}
+function alertLead(l) {
+  beep();
+  const area = (l.districts || []).join(", ") || "chưa rõ khu";
+  speak(`Khách nét ${l.score} điểm. ${l.author}. ${area}. Tài chính ${fmtBudget(l)}.`);
+  notify(`Khách ${l.score}/10 — ${l.author}`, `${area} · ${fmtBudget(l)}`);
+}
+
+/* ---------- đồng bộ với bridge ---------- */
+function setBridge(on) { const b = $("#bridgeStatus"); b.textContent = on ? "Bridge: Online" : "Bridge: Offline"; b.className = "badge " + (on ? "ok" : "off"); }
+async function poll() {
+  try {
+    const d = await api(`/api/leads?after=${lastRev}`);
+    setBridge(true); stats = d.stats;
+    renderPause(!!d.paused);
+    renderSheetBtn(d.unpushed_gsheet || 0);
+    $("#statBadge").textContent = `Hôm nay: ${stats.scanned} quét · ${stats.saved} khách`;
+    const fresh = []; let changed = false, detailChanged = false;
+    for (const l of d.leads) {
+      lastRev = Math.max(lastRev, l.rev); changed = true;
+      if (l.stage === "Rác") { leads.delete(l.id); if (selectedId === l.id) { selectedId = null; detailChanged = true; } continue; }
+      const existed = leads.has(l.id); leads.set(l.id, l);
+      if (!existed && firstLoad) fresh.push(l);
+      if (l.id === selectedId) { detailChanged = true; delete matchCache[l.id]; }
+    }
+    if (!selectedId && leads.size) { selectedId = filteredLeads()[0]?.id || null; detailChanged = true; }
+    firstLoad = true;
+    if (fresh.length) {
+      addLog(`Nhận ${fresh.length} khách mới`);
+      if (ui.live) { const best = fresh.filter((l) => l.score >= 8).sort((a, b) => b.score - a.score)[0]; if (best) alertLead(best); }
+    }
+    if (changed) renderLeads();
+    if (detailChanged && !$("#detailCol").contains(document.activeElement)) renderDetail();
+  } catch (e) { setBridge(false); }
+}
+
+/* ---------- danh sách khách ---------- */
+function sortedLeads() {
+  const mode = $("#sortBy") ? $("#sortBy").value : "new";
+  return [...leads.values()].sort((a, b) => {
+    if (mode === "urgent") return (isUrgent(b) - isUrgent(a)) || (b.score - a.score) || (b.created_ts - a.created_ts);
+    if (mode === "score") return (b.score - a.score) || (b.created_ts - a.created_ts);
+    return b.created_ts - a.created_ts;
+  });
+}
+function isNewStage(l) { return l.stage === "Mới bắt"; }
+function updateQueueCounts() {
+  let nNew = 0, nContacted = 0;
+  for (const l of leads.values()) {
+    if (isNewStage(l)) nNew++; else nContacted++;
+  }
+  const setTxt = (sel, v) => { const el = $(sel); if (el) el.textContent = v; };
+  setTxt("#tabNewCnt", nNew);
+  setTxt("#tabContactedCnt", nContacted);
+  setTxt("#qNewCnt", nNew);
+  setTxt("#qContactedCnt", nContacted);
+}
+function filteredLeads() {
+  const fs = $("#fStage") ? $("#fStage").value : "all", fd = $("#fDeal").value, fsrc = $("#fSource") ? $("#fSource").value : "all", fp = $("#fPlat").value, sc = +$("#fScore").value, onlyPhone = $("#fPhone").checked, q = $("#fSearch").value.trim().toLowerCase();
+  return sortedLeads().filter((l) => {
+    if (workspaceMode === "new") {
+      if (!isNewStage(l)) return false;
+    } else {
+      if (isNewStage(l)) return false;
+      if (fs !== "all" && l.stage !== fs) return false;
+    }
+    return (fd === "all" || l.deal === fd) && (fsrc === "all" || l.source_type === fsrc) && (fp === "all" || l.platform === fp) && l.score >= sc && (!onlyPhone || !!l.phone) &&
+      (!q || (l.author + " " + l.phone + " " + l.content).toLowerCase().includes(q));
+  });
+}
+let leadsRenderLimit = 150;
+function renderLeads() {
+  updateQueueCounts();
+  const list = filteredLeads();
+  $("#leadCount").textContent = workspaceMode === "new" ? `Khách chưa nhắn (${list.length})` : `Đã nhắn tin (${list.length})`;
+  const emptyMsg = workspaceMode === "new"
+    ? "Đã xử lý hết khách mới. Khách bạn đã bấm Đã nhắn tin nằm trong mục «Đã nhắn tin»."
+    : "Chưa có khách nào trong mục Đã nhắn tin phù hợp bộ lọc.";
+  const shown = list.slice(0, leadsRenderLimit);
+  const moreBtn = list.length > shown.length
+    ? `<button style="width:100%" onclick="leadsRenderLimit+=150;renderLeads()">Xem thêm (${list.length - shown.length} khách nữa)</button>`
+    : "";
+  $("#leadsList").innerHTML = shown.map((l) => {
+    const contact = l.phone ? "SĐT: " + l.phone : l.author_url ? "Có link TK" : "Chưa có SĐT";
+    return `<div class="lead-card ${l.id === selectedId ? "selected" : ""} ${isDue(l) ? "due" : ""} ${isLate(l) ? "late" : ""}" tabindex="0" onclick="selectLead('${esc(l.id)}')" onkeydown="if(event.key==='Enter')selectLead('${esc(l.id)}')">
+      <div class="row"><strong>${esc(l.author)}</strong>
+        <span class="tools">${l.deal ? `<span class="pill deal">${DEAL[l.deal]}</span>` : ""}${slaPill(l)}${l.is_agent ? `<span class="pill agent">Nghi môi giới</span>` : ""}<span class="pill ${l.score < 8 ? "mid" : ""}">${l.score}/10</span></span></div>
+      <div class="meta row" style="margin:4px 0"><span>${l.source_type === "comment" ? "Bình luận" : "Bài đăng"} · ${esc(l.group_name)}</span><span>${esc(contact)}</span></div>
+      <div>${esc(l.content.slice(0, 120))}${l.content.length > 120 ? "…" : ""}</div>
+      <div class="meta row" style="margin-top:6px"><span>${esc(l.stage)}</span>${isDue(l) ? `<span style="color:var(--warn)">Đến hạn gọi lại</span>` : `<span>${ago(l.created_ts)}</span>`}</div>
+    </div>`;
+  }).join("") + moreBtn || `<div class="meta">${emptyMsg}</div>`;
+  renderFollowups();
+}
+function selectLead(id) {
+  const l = leads.get(id);
+  if (l) {
+    const targetTab = isNewStage(l) ? "workspace" : "contacted";
+    if ((targetTab === "workspace" && workspaceMode !== "new") || (targetTab === "contacted" && workspaceMode !== "contacted")) {
+      switchTab(targetTab, true);
+    }
+  }
+  selectedId = id;
+  renderLeads();
+  renderDetail();
+}
+
+/* ---------- chi tiết + kịch bản ---------- */
+function fillTpl(tpl, l, top) {
+  const can = top ? `căn ${top.title} (${top.district}, ${top.deal_type === "ban" ? fmtM(top.price * 1000) : top.price + " triệu/tháng"}${top.area ? ", " + top.area + "m²" : ""}${top.floors ? ", " + top.floors + " tầng" : ""})` : "vài căn đúng khu vực";
+  return tpl.replace(/\{ten\}/g, firstName(l)).replace(/\{khu\}/g, (l.districts || []).join(", ") || "bạn quan tâm")
+    .replace(/\{taichinh\}/g, l.bmin == null ? "phù hợp" : fmtBudget(l)).replace(/\{can\}/g, can).replace(/\{loai\}/g, l.deal === "thue" ? "thuê" : "mua");
+}
+function currentScripts(l, matches) {
+  const tpl = (config && config.templates) || { comment: ["Chào {ten}, mình có {can} hợp nhu cầu của bạn."], dm: ["Chào {ten}, mình có {can}."] };
+  const pick = (scriptPick[l.id] = scriptPick[l.id] || { c: Math.floor(Math.random() * 99), d: Math.floor(Math.random() * 99) });
+  const top = matches[0];
+  return {
+    comment: fillTpl(tpl.comment[pick.c % tpl.comment.length], l, top),
+    dm: fillTpl(tpl.dm[pick.d % tpl.dm.length], l, top),
+    call: `1. Chào, xác nhận nhu cầu ${l.deal === "thue" ? "thuê" : "mua"} khu ${(l.districts || []).join(", ") || "…"} / ${fmtBudget(l)}.\n2. Giới thiệu nhanh ${top ? top.title : "căn phù hợp"}.\n3. Chốt lịch xem thực tế hôm nay hoặc ngày mai.`,
+  };
+}
+function curLead() { return leads.get(selectedId); }
+async function getMatches(l) {
+  if (matchCache[l.id]) return matchCache[l.id];
+  try { matchCache[l.id] = (await api(`/api/leads/${l.id}/matches`)).matches; } catch (e) { matchCache[l.id] = []; }
+  return matchCache[l.id];
+}
+async function renderDetail() {
+  const col = $("#detailCol"), l = curLead();
+  if (!l) { col.innerHTML = `<div class="box meta">Chọn một khách ở cột trái để xem chi tiết, liên hệ và kịch bản.</div>`; return; }
+  const matches = await getMatches(l);
+  if (selectedId !== l.id) return;
+  const s = currentScripts(l, matches);
+  const prof = viewTabUrl(l.author_url), post = viewTabUrl(l.url), gSearch = groupSearchFallback(l);
+  col.innerHTML = `
+    <div class="box">
+      <div class="row"><h4 style="margin:0">${esc(l.author)} · ${l.score}/10</h4>
+        <select onchange="setStage('${esc(l.id)}', this.value)">${STAGES.map((st) => `<option ${l.stage === st ? "selected" : ""}>${st}</option>`).join("")}</select></div>
+      ${l.is_agent ? `<div class="meta" style="color:#ffb4b4;margin-top:4px">Bài có cụm từ kiểu “cho khách” — có thể là môi giới đang tìm hộ khách.</div>` : ""}
+      <p style="margin:8px 0;white-space:pre-wrap">${esc(l.content)}</p>
+      ${l.ml_adj ? `<div class="meta" style="margin-bottom:6px">Bộ lọc tự học: ${l.ml_adj > 0 ? "+" : ""}${l.ml_adj} điểm (${l.ml_adj > 0 ? "giống khách bạn từng chọn liên hệ" : "giống bài bạn từng loại"})</div>` : ""}
+      <div class="kv">
+        <div><b>Nhu cầu:</b> ${DEAL[l.deal] || "Chưa rõ"}</div><div><b>Khu vực:</b> ${esc((l.districts || []).join(", ") || "Chưa nêu rõ")}</div>
+        <div><b>Tài chính:</b> ${esc(fmtBudget(l))}</div><div><b>Số tầng:</b> ${l.floors ? l.floors + " tầng" : "Không nêu"}</div>
+        <div><b>SĐT:</b> ${l.phone ? `<code>${esc(l.phone)}</code>` : `<span class="meta">Không để SĐT</span>`}</div>
+        <div><b>Nguồn:</b> ${esc(PLAT[l.platform] || l.platform)} · ${ago(l.created_ts)}</div>
+        <div><b>Phản hồi:</b> ${respText(l)}</div>
+      </div>
+      <div class="tools" style="margin-top:10px">
+        ${isNewStage(l) ? `<button class="success" onclick="markContacted()">✓ Đã nhắn tin</button>` : ""}
+        ${l.phone ? `<a href="tel:${esc(l.phone)}"><button>Gọi</button></a><a href="https://zalo.me/${esc(l.phone)}" target="_blank" rel="noopener"><button class="primary">Zalo</button></a>` : ""}
+        <button onclick="copyContact()">Copy link TK + SĐT</button>
+        ${prof ? `<a href="${esc(prof)}" target="_blank" rel="noopener"><button type="button">Trang cá nhân ↗</button></a>` : ""}
+        ${post ? `<a href="${esc(post)}" target="_blank" rel="noopener"><button type="button">${l.platform === "facebook" && !isSpecificFbPost(l.url) ? "Mở nhóm FB ↗" : "Bài gốc ↗"}</button></a>` : ""}
+        ${gSearch ? `<a href="${esc(gSearch)}" target="_blank" rel="noopener"><button type="button">Tìm bài trong nhóm ↗</button></a>` : ""}
+      </div>
+      <div class="tools" style="margin-top:10px"><span class="meta">Nhắc lại sau</span>
+        <select onchange="setFollow('${esc(l.id)}', this.value)"><option value="">—</option><option value="3">3 giờ</option><option value="24">24 giờ</option><option value="48">48 giờ</option><option value="72">3 ngày</option><option value="168">1 tuần</option></select>
+        <span class="meta">${l.followup_ts ? "Hẹn: " + new Date(l.followup_ts * 1000).toLocaleString("vi-VN") : ""}</span></div>
+    </div>
+    <div class="box"><h4>Căn khớp nhất trong kho</h4>
+      ${matches.map((m) => `<div style="padding:6px 0;border-bottom:1px solid var(--border)"><b>${esc(m.title)}</b> — ${esc(m.district)} · ${m.deal_type === "ban" ? fmtM(m.price * 1000) : m.price + " triệu/tháng"} · ${m.area || "?"}m² · ${m.floors || "?"} tầng
+        <div class="meta">Khớp ${m.match}%: ${esc(m.why.join(", ") || "—")} ${safeUrl(m.link) ? `· <a href="${esc(safeUrl(m.link))}" target="_blank" rel="noopener">tài liệu ↗</a>` : ""}</div></div>`).join("") ||
+        `<div class="meta">Kho chưa có căn “Còn hàng” khớp khu vực và tầm giá của khách này. Thêm căn mới ở tab Kho hàng, hệ thống sẽ tự báo khách khớp.</div>`}
+    </div>
+    <div class="box"><h4>Kịch bản gợi ý <button style="float:right" onclick="nextTemplate()">Đổi mẫu</button></h4>
+      <div class="meta">Bình luận mở lời</div><div class="script">${esc(s.comment)}</div>
+      <div class="meta">Tin nhắn Zalo / Inbox</div><div class="script">${esc(s.dm)}</div>
+      <div class="meta">Gạch đầu dòng gọi điện</div><div class="script">${esc(s.call)}</div>
+    </div>
+    <div class="box"><h4>Ghi chú &amp; lịch sử</h4>
+      ${(l.notes || []).slice().reverse().map((n) => `<div class="note"><span class="meta">${new Date(n.t * 1000).toLocaleString("vi-VN")}</span><br>${esc(n.text)}</div>`).join("") || `<div class="meta">Chưa có ghi chú.</div>`}
+      <div class="tools" style="margin-top:8px"><input id="noteInput" placeholder="Ví dụ: khách hẹn xem thứ 7" style="flex:1;min-width:160px" onkeydown="if(event.key==='Enter')addNote()" /><button onclick="addNote()">Thêm</button></div>
+    </div>`;
+}
+function nextTemplate() { const p = scriptPick[selectedId]; if (p) { p.c++; p.d++; } renderDetail(); }
+
+/* ---------- thao tác ---------- */
+function pickNextIdAfter(id) {
+  const curList = filteredLeads();
+  const pos = curList.findIndex((x) => x.id === id);
+  if (pos >= 0 && pos + 1 < curList.length) return curList[pos + 1].id;
+  if (pos > 0) return curList[pos - 1].id;
+  return null;
+}
+async function patchLead(id, body, msg) {
+  const nextCandidate = pickNextIdAfter(id);
+  try {
+    const l = await api(`/api/leads/${id}`, { method: "PATCH", body });
+    leads.set(l.id, l);
+    lastRev = Math.max(lastRev, l.rev);
+    const remaining = filteredLeads();
+    if (id === selectedId && !remaining.some((x) => x.id === id)) {
+      selectedId = (nextCandidate && remaining.some((x) => x.id === nextCandidate)) ? nextCandidate : (remaining[0]?.id || null);
+    }
+    renderLeads();
+    renderDetail();
+    if (msg) toast(msg);
+  } catch (e) { toast("Không lưu được, kiểm tra Bridge."); }
+}
+function setStage(id, stage) {
+  const name = leads.get(id)?.author || "khách";
+  const msg = stage === "Đã nhắn/gọi" ? `Đã chuyển ${name} sang mục Đã nhắn tin` : `Đã chuyển sang “${stage}”`;
+  patchLead(id, { stage }, msg);
+  addLog(`${name}: ${stage}`);
+}
+function setFollow(id, h) { if (h) patchLead(id, { followup_hours: +h }, `Sẽ nhắc lại sau ${h} giờ`); }
+function markContacted() {
+  const l = curLead();
+  if (!l) return;
+  patchLead(l.id, { stage: "Đã nhắn/gọi", followup_hours: 24 }, `Đã chuyển ${l.author} sang mục Đã nhắn tin (nhắc sau 24h)`);
+  addLog(`Đã nhắn tin ${l.author}`);
+}
+function addNote() { const l = curLead(), i = $("#noteInput"); if (l && i && i.value.trim()) patchLead(l.id, { note: i.value.trim() }); }
+async function markSpam() {
+  const l = curLead(); if (!l) return;
+  const nextCandidate = pickNextIdAfter(l.id);
+  leads.delete(l.id);
+  const remaining = filteredLeads();
+  selectedId = (nextCandidate && remaining.some((x) => x.id === nextCandidate)) ? nextCandidate : (remaining[0]?.id || null);
+  renderLeads(); renderDetail();
+  try { await api(`/api/leads/${l.id}/spam`, { method: "POST" }); toast(`Đã loại và chặn ${l.author}`); addLog(`Chặn ${l.author}`); } catch (e) { toast("Chưa gửi được về Bridge."); }
+}
+function copyText(text, msg) { (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast(msg), () => toast("Trình duyệt chặn copy, hãy bôi đen và copy tay.")); }
+function copyContact() {
+  const l = curLead(); if (!l) return;
+  const parts = [`Khách: ${l.author}`]; if (l.author_url) parts.push("Trang tài khoản: " + l.author_url); if (l.phone) parts.push("SĐT: " + l.phone);
+  if (!l.author_url && !l.phone && l.url) parts.push("Bài đăng: " + l.url);
+  copyText(parts.join("\n"), "Đã copy link tài khoản và SĐT.");
+}
+async function copyScript(kind) { const l = curLead(); if (!l) return; const s = currentScripts(l, await getMatches(l)); copyText(s[kind], "Đã copy tin nhắn."); }
+function openZalo() { const l = curLead(); if (l && l.phone) window.open("https://zalo.me/" + l.phone, "_blank", "noopener"); else toast("Khách này chưa có SĐT."); }
+function speakSelected() { const l = curLead(); if (l) speak(`${l.author}, ${l.score} điểm. Khu vực ${(l.districts || []).join(", ") || "chưa rõ"}. Tài chính ${fmtBudget(l)}.`); }
+async function addManual() {
+  const content = $("#qContent").value.trim(); if (!content) return toast("Nhập nội dung bài đăng trước.");
+  try {
+    const r = await api("/api/leads/manual", { method: "POST", body: { author: $("#qAuthor").value.trim() || "Khách test", author_url: $("#qUrl").value.trim(), content } });
+    $("#qContent").value = ""; $("#qUrl").value = ""; selectedId = r.id || selectedId; addLog("Thêm lead thủ công"); await poll();
+  } catch (e) { toast("Không thêm được."); }
+}
+
+/* ---------- nhắc chăm lại ---------- */
+let notifiedDue = new Set(), notifiedLate = new Set();
+function renderFollowups() {
+  const due = [...leads.values()].filter(isDue), badge = $("#dueBadge"), box = $("#followupBox");
+  const late = [...leads.values()].filter(isLate), lb = $("#lateBadge");
+  if (late.length) { lb.textContent = `Quá hạn phản hồi: ${late.length}`; lb.classList.remove("hidden"); } else lb.classList.add("hidden");
+  for (const l of late) if (!notifiedLate.has(l.id)) { notifiedLate.add(l.id); if (firstLoad) { beep(); notify("Quá hạn phản hồi", `${l.author} đã chờ ${fmtDur(waitMin(l))}`); } }
+  if (!due.length) { badge.classList.add("hidden"); box.innerHTML = `<span class="meta">Chưa có khách đến hạn.</span>`; return; }
+  badge.textContent = `Cần chăm lại: ${due.length}`; badge.classList.remove("hidden");
+  box.innerHTML = due.map((l) => `<div style="margin-bottom:8px;cursor:pointer" onclick="selectLead('${esc(l.id)}')"><b>${esc(l.author)}</b>
+    <div class="meta">Gợi ý: “Chào ${esc(firstName(l))}, hôm qua mình gửi thông tin căn khu ${esc((l.districts || []).join(", ") || "này")}, bạn xem thấy hợp chưa?”</div></div>`).join("");
+  for (const l of due) if (!notifiedDue.has(l.id + l.followup_ts)) { notifiedDue.add(l.id + l.followup_ts); if (firstLoad) { beep(); notify("Đến hạn chăm lại", l.author); } }
+}
+
+/* ---------- kho hàng ---------- */
+let invFilter = "all";
+function setInvFilter(mode) {
+  invFilter = mode;
+  document.querySelectorAll(".inv-filter").forEach((b) => b.classList.toggle("on", b.dataset.f === mode));
+  $("#invBanBox").classList.toggle("hidden", mode === "thue");
+  $("#invThueBox").classList.toggle("hidden", mode === "ban");
+  if (mode === "ban" || mode === "thue") {
+    $("#invDeal").value = mode;
+    syncPriceLabel();
+  }
+}
+function syncPriceLabel() { $("#invPriceLabel").textContent = $("#invDeal").value === "thue" ? "Giá (triệu/tháng)" : "Giá (tỷ)"; }
+async function loadInventory() { try { inventory = (await api("/api/inventory")).items; renderInventory(); } catch (e) {} }
+function priceText(c) { return c.deal_type === "thue" ? `${c.price} triệu/tháng` : `${c.price} tỷ`; }
+function renderInvRows(list, deal, emptyMsg) {
+  const closedLbl = deal === "thue" ? "Đã cho thuê" : "Đã bán";
+  const hideClosed = $("#invHideClosed") && $("#invHideClosed").checked;
+  const shown = hideClosed ? list.filter((c) => c.status !== "Đã chốt") : list;
+  return shown.map((c) => {
+    const isClosed = c.status === "Đã chốt";
+    return `<tr class="${isClosed ? "inv-closed" : ""}">
+      <td><b>${esc(c.title)}</b>${safeUrl(c.link) ? ` <a href="${esc(safeUrl(c.link))}" target="_blank" rel="noopener">↗</a>` : ""}</td>
+      <td>${esc(c.district)}</td><td>${esc(priceText(c))}</td><td>${c.area || ""}</td><td>${c.floors || ""}</td>
+      <td><select onchange="setInvStatus('${esc(c.id)}', this.value)">
+        <option value="Còn hàng" ${c.status === "Còn hàng" ? "selected" : ""}>Còn hàng</option>
+        <option value="Đang giữ chỗ" ${c.status === "Đang giữ chỗ" ? "selected" : ""}>Đang giữ chỗ</option>
+        <option value="Đã chốt" ${isClosed ? "selected" : ""}>${closedLbl}</option>
+      </select></td>
+      <td class="tools">
+        ${!isClosed ? `<button onclick="setInvStatus('${esc(c.id)}', 'Đã chốt')">${closedLbl}</button>` : ""}
+        <button onclick="showItemLeads('${esc(c.id)}')">Khách khớp</button>
+        <button class="danger" onclick="delInv('${esc(c.id)}')">Xóa</button>
+      </td></tr>
+      <tr id="il-${esc(c.id)}" class="hidden"><td colspan="7" class="meta"></td></tr>`;
+  }).join("") || `<tr><td colspan="7" class="meta">${emptyMsg}</td></tr>`;
+}
+function renderInventory() {
+  const banList = inventory.filter((c) => c.deal_type !== "thue");
+  const thueList = inventory.filter((c) => c.deal_type === "thue");
+  const banAvail = banList.filter((c) => c.status !== "Đã chốt").length;
+  const thueAvail = thueList.filter((c) => c.status !== "Đã chốt").length;
+  $("#invBanCnt").textContent = banAvail;
+  $("#invThueCnt").textContent = thueAvail;
+  $("#invBanTabCnt").textContent = banAvail;
+  $("#invThueTabCnt").textContent = thueAvail;
+  $("#invBodyBan").innerHTML = renderInvRows(banList, "ban", "Chưa có căn bán nào đang còn hàng.");
+  $("#invBodyThue").innerHTML = renderInvRows(thueList, "thue", "Chưa có căn cho thuê nào đang còn hàng.");
+  $("#invBanBox").classList.toggle("hidden", invFilter === "thue");
+  $("#invThueBox").classList.toggle("hidden", invFilter === "ban");
+}
+async function bulkSaveInventory(deal) {
+  const ta = $(deal === "thue" ? "#bulkThue" : "#bulkBan");
+  const syncEl = $(deal === "thue" ? "#syncThue" : "#syncBan");
+  const raw = (ta.value || "").trim();
+  if (!raw) return toast("Hãy dán dữ liệu vào ô trước khi bấm Lưu.");
+  try {
+    const r = await api("/api/inventory/bulk", { method: "POST", body: { deal_type: deal, raw, sync_sold: !!(syncEl && syncEl.checked) } });
+    if (!r.ok) return toast(r.error || "Không lưu được dữ liệu.");
+    ta.value = "";
+    await loadInventory();
+    matchCacheClear();
+    const parts = [`Thêm mới ${r.added}`];
+    if (r.updated) parts.push(`cập nhật ${r.updated}`);
+    if (r.kept_closed) parts.push(`giữ nguyên ${r.kept_closed} căn đã chốt`);
+    if (r.auto_closed) parts.push(`tự đóng ${r.auto_closed} căn không còn trong bảng`);
+    toast(parts.join(" · "));
+  } catch (e) { toast("Không gọi được Bridge để lưu kho hàng."); }
+}
+async function addInventory() {
+  const body = { deal_type: $("#invDeal").value, title: $("#invTitle").value.trim(), district: $("#invDistrict").value.trim(), price: $("#invPrice").value, area: $("#invArea").value, floors: $("#invFloors").value, link: $("#invLink").value.trim() };
+  if (!body.title || !body.district) return toast("Nhập tên căn và quận.");
+  try {
+    const r = await api("/api/inventory", { method: "POST", body });
+    ["invTitle", "invPrice", "invArea", "invFloors", "invLink"].forEach((i) => ($("#" + i).value = ""));
+    await loadInventory(); matchCacheClear();
+    toast(r.matching_leads.length ? `Đã lưu. Có ${r.matching_leads.length} khách đang khớp căn này.` : "Đã lưu căn vào kho.");
+    if (r.matching_leads.length) showItemLeads(r.item.id);
+  } catch (e) { toast("Không lưu được căn."); }
+}
+function matchCacheClear() { for (const k in matchCache) delete matchCache[k]; if (selectedId) renderDetail(); }
+async function setInvStatus(id, status) { await api(`/api/inventory/${id}`, { method: "PATCH", body: { status } }); await loadInventory(); matchCacheClear(); }
+async function delInv(id) { if (!confirm("Xóa căn này khỏi kho?")) return; await api(`/api/inventory/${id}`, { method: "DELETE" }); loadInventory(); matchCacheClear(); }
+async function showItemLeads(id) {
+  const row = $("#il-" + id); if (!row) return;
+  const d = await api(`/api/inventory/${id}/leads`);
+  row.classList.remove("hidden");
+  row.firstElementChild.innerHTML = d.leads.length
+    ? "Khách đang khớp: " + d.leads.map((l) => `<a href="#" onclick="gotoLead('${esc(l.id)}');return false">${esc(l.author)}</a> (${l.match}%${l.phone ? ", " + esc(l.phone) : ""})`).join(" · ")
+    : "Chưa có khách nào khớp căn này.";
+}
+function gotoLead(id) { const l = leads.get(id); switchTab(l && !isNewStage(l) ? "contacted" : "workspace", true); selectLead(id); }
+
+/* ---------- báo cáo ---------- */
+function bars(entries) {
+  const max = Math.max(1, ...entries.map((e) => e[1]));
+  return entries.map(([k, v]) => `<div class="bar-row"><span>${esc(k)}</span><span class="bar"><i style="width:${(v / max) * 100}%"></i></span><b>${v}</b></div>`).join("") || `<div class="meta">Chưa có dữ liệu.</div>`;
+}
+function respHtml(s) {
+  if (!s) return "";
+  const pctTxt = (v) => (v == null ? "—" : v + "%");
+  const buckets = s.buckets.map((b) => `<tr><td>${esc(b.label)}</td><td>${b.n}</td><td>${b.viewing}</td><td>${b.n ? Math.round((100 * b.viewing) / b.n) + "%" : "—"}</td></tr>`).join("");
+  const maxD = Math.max(1, ...s.daily.map((d) => d[1] || 0));
+  return `<div class="box"><h4>Tốc độ phản hồi</h4>
+    <div class="kv">
+      <div>Khách đã liên hệ có số liệu: <b>${s.count}</b></div><div>Đang chờ quá hạn: <b style="color:${s.overdue ? "var(--danger)" : "inherit"}">${s.overdue}</b></div>
+      <div>Trung vị từ lúc hệ thống báo: <b>${fmtDur(s.median)}</b></div><div>Trung vị từ lúc khách đăng: <b>${fmtDur(s.median_post)}</b></div>
+      <div>Liên hệ trong ${s.sla_minutes || 15} phút: <b>${pctTxt(s.within_sla)}</b></div><div>Liên hệ trong 60 phút: <b>${pctTxt(s.within_60)}</b></div>
+      <div>Khách từ ${s.sla_min_score} điểm, trung vị: <b>${fmtDur(s.median_hi)}</b></div></div>
+    <div class="scroll-x" style="margin-top:10px"><table><thead><tr><th>Liên hệ sau</th><th>Số khách</th><th>Hẹn xem/chốt</th><th>Tỷ lệ</th></tr></thead><tbody>${buckets}</tbody></table></div>
+    <div class="meta" style="margin:6px 0 10px">Khi đủ dữ liệu, so sánh tỷ lệ hẹn xem giữa các hàng trên để biết nhanh hơn có thật sự ra nhiều khách hơn không.</div>
+    ${s.daily.map((d) => `<div class="bar-row"><span>${esc(d[0])}</span><span class="bar"><i style="width:${((d[1] || 0) / maxD) * 100}%"></i></span><b>${fmtDur(d[1])}</b></div>`).join("") || ""}
+    <div class="meta">Thanh ngang: thời gian phản hồi trung vị mỗi ngày (càng ngắn càng tốt).</div></div>`;
+}
+let reportGroupsData = [], reportGroupsShowAll = false;
+function renderReportGroups() {
+  const host = $("#reportGroupsBox");
+  if (!host) return;
+  const rows = reportGroupsShowAll ? reportGroupsData : reportGroupsData.slice(0, 12);
+  const btn = `<button type="button" style="float:right;padding:3px 10px;font-size:12px" onclick="toggleReportGroups()">${reportGroupsShowAll ? "Thu gọn top 12" : `Hiện tất cả (${reportGroupsData.length} nhóm)`}</button>`;
+  host.innerHTML = `<h4>Nhóm/nguồn cho nhiều khách nhất (${reportGroupsData.length})${btn}</h4><div class="scroll-x"><table><thead><tr><th>Nguồn</th><th>Link nhóm</th><th>Khách</th><th>Điểm TB</th><th>Hẹn xem</th><th>Chốt</th></tr></thead>
+      <tbody>${rows.map((g) => `<tr><td>${g.url ? `<a href="${esc(g.url)}" target="_blank" rel="noopener">${esc(g.group)}</a>` : esc(g.group)}</td><td>${g.url ? `<span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><a href="${esc(g.url)}" target="_blank" rel="noopener">Mở nhóm ↗</a><button type="button" style="padding:3px 8px;font-size:12px" data-url="${esc(g.url)}" onclick="copyText(this.dataset.url,'Đã copy link nhóm.')">Copy</button></span>` : `<span class="meta">—</span>`}</td><td>${g.count}</td><td>${g.avg_score}</td><td>${g.viewing}</td><td>${g.closed}</td></tr>`).join("") || `<tr><td colspan="6" class="meta">Chưa có dữ liệu.</td></tr>`}</tbody></table></div>
+      <div class="meta" style="margin-top:6px">Sắp xếp theo số khách từ cao đến thấp. Nhóm có nhiều khách nhưng không ai hẹn xem thường là nhóm nhiều rác: cân nhắc bỏ để giảm thời gian quét.</div>`;
+}
+function toggleReportGroups() {
+  reportGroupsShowAll = !reportGroupsShowAll;
+  renderReportGroups();
+}
+async function renderReport() {
+  let r; try { r = await api("/api/report"); } catch (e) { $("#reportBox").innerHTML = `<div class="box">Không tải được báo cáo.</div>`; return; }
+  reportGroupsData = r.groups || [];
+  const f = r.funnel, pct = (a, b) => (b ? Math.round((a / b) * 100) + "%" : "—");
+  const maxH = Math.max(1, ...r.hours);
+  $("#reportBox").innerHTML = `<div style="display:grid;gap:12px">
+    ${respHtml(r.response)}
+    <div class="box"><h4>7 ngày gần nhất</h4><div class="scroll-x"><table><thead><tr><th>Ngày</th><th>Đã quét</th><th>Qua sơ lọc</th><th>Khách mới</th><th>Gộp (đăng lại)</th></tr></thead>
+      <tbody>${r.days.map((d) => `<tr><td>${esc(d.day)}</td><td>${d.scanned}</td><td>${d.candidates}</td><td>${d.saved}</td><td>${d.merged}</td></tr>`).join("") || `<tr><td colspan="5" class="meta">Chưa có dữ liệu.</td></tr>`}</tbody></table></div></div>
+    <div class="box"><h4>Phễu chăm sóc</h4>
+      <div class="kv"><div>Tổng khách: <b>${f.total}</b></div><div>Đã liên hệ: <b>${f.contacted}</b> (${pct(f.contacted, f.total)})</div>
+      <div>Đã hẹn xem: <b>${f.viewing}</b> (${pct(f.viewing, f.contacted)} số đã liên hệ)</div><div>Đã chốt: <b>${f.closed}</b> (${pct(f.closed, f.viewing)} số đã hẹn xem)</div></div></div>
+    <div id="reportGroupsBox" class="box"></div>
+    <div class="box"><h4>Khu vực khách quan tâm</h4>${bars(r.districts)}</div>
+    <div class="box"><h4>Nền tảng</h4>${bars(Object.entries(r.platforms))}</div>
+    <div class="box"><h4>Giờ khách xuất hiện (0–23h)</h4><div class="hours">${r.hours.map((h, i) => `<i title="${i}h: ${h}" style="height:${(h / maxH) * 100}%"></i>`).join("")}</div>
+      <div class="meta row"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>23h</span></div></div></div>`;
+  renderReportGroups();
+}
+
+/* ---------- nhu cầu thị trường ---------- */
+let marketDays = 30, marketDeal = "mua", lastMarket = null, gapOnlyEmpty = true;
+const TAGS = { "tăng": ["up", "▲ Tăng"], "mới nổi": ["up", "▲ Mới nổi"], "giảm": ["down", "▼ Giảm"], "ổn định": ["flat", "Ổn định"], "ít dữ liệu": ["flat", "Ít dữ liệu"] };
+function spark(arr) {
+  const m = Math.max(1, ...arr);
+  return `<span class="spark">${arr.map((v) => `<i title="${v}" style="height:${Math.max(8, (v / m) * 100)}%;opacity:${v ? 1 : 0.25}"></i>`).join("")}</span>`;
+}
+function tagHtml(st) { const t = TAGS[st] || TAGS["ổn định"]; return `<span class="tg ${t[0]}">${t[1]}</span>`; }
+function deltaText(r) { return `${r.delta > 0 ? "+" : ""}${r.delta}${r.pct != null ? ` (${r.pct > 0 ? "+" : ""}${r.pct}%)` : r.delta > 0 ? " (mới)" : ""}`; }
+function trendTable(title, rows, gran, note) {
+  return `<div class="box"><h4>${esc(title)}</h4><div class="scroll-x"><table>
+    <thead><tr><th>Mục</th><th>Tổng trong kỳ</th><th>Tuần này</th><th>Tuần trước</th><th>Thay đổi</th><th>Xu hướng</th><th>Theo ${gran}</th></tr></thead>
+    <tbody>${rows.map((r) => `<tr><td><b>${esc(r.key)}</b></td><td>${r.total}</td><td>${r.cur}</td><td>${r.prev}</td><td>${deltaText(r)}</td><td>${tagHtml(r.status)}</td><td>${spark(r.series)}</td></tr>`).join("") || `<tr><td colspan="7" class="meta">Chưa có dữ liệu trong kỳ này.</td></tr>`}</tbody></table></div>
+    ${note ? `<div class="meta" style="margin-top:6px">${note}</div>` : ""}</div>`;
+}
+function moverList(items) {
+  return items.map((m) => `<div class="row" style="padding:3px 0"><span><b>${esc(m.key)}</b> <span class="meta">${esc(m.dim)}</span></span><span>${m.prev} → ${m.cur} <b>(${m.delta > 0 ? "+" : ""}${m.delta})</b></span></div>`).join("") || `<div class="meta">Không có mục nào thay đổi đáng kể.</div>`;
+}
+function heatTable(h, deal) {
+  const data = h[deal], max = Math.max(1, ...data.rows.flatMap((r) => r.cells));
+  return `<div class="scroll-x"><table class="heat"><thead><tr><th>Khu vực</th>${data.cols.map((c) => `<th>${esc(c)}</th>`).join("")}<th>Tổng</th></tr></thead><tbody>
+    ${data.rows.map((r) => `<tr><td><b>${esc(r.key)}</b></td>${r.cells.map((v) => `<td class="c" style="background:rgba(76,194,255,${v ? 0.12 + 0.6 * (v / max) : 0})">${v || ""}</td>`).join("")}<td class="c"><b>${r.total}</b></td></tr>`).join("") || `<tr><td colspan="${data.cols.length + 2}" class="meta">Chưa có khách nêu cả khu vực lẫn ngân sách.</td></tr>`}</tbody></table></div>`;
+}
+async function loadMarket() {
+  document.querySelectorAll(".mk-days").forEach((b) => b.classList.toggle("on", +b.dataset.d === marketDays));
+  $("#marketBox").innerHTML = `<div class="box meta">Đang tổng hợp…</div>`;
+  try { lastMarket = await api(`/api/market?days=${marketDays}`); renderMarket(); }
+  catch (e) { $("#marketBox").innerHTML = `<div class="box">Không tải được dữ liệu, kiểm tra Bridge.</div>`; }
+}
+function setMarketDays(d) { marketDays = d; loadMarket(); }
+function setMarketDeal(v) { marketDeal = v; renderMarket(); }
+function setGapFilter(v) { gapOnlyEmpty = v; renderMarket(); }
+function renderMarket() {
+  const d = lastMarket; if (!d) return;
+  const cv = d.coverage, pc = (n) => (cv.total ? Math.round((100 * n) / cv.total) : 0);
+  const warn = [];
+  if (d.data_days < 14) warn.push(`Hệ thống mới có <b>${d.data_days} ngày</b> dữ liệu nên phép so sánh với tuần trước chưa đủ tin cậy.`);
+  else if (d.data_days < d.days) warn.push(`Hệ thống mới có <b>${d.data_days} ngày</b> dữ liệu, ít hơn kỳ ${d.days} ngày bạn chọn.`);
+  const ps = d.price_stats, gran = d.granularity;
+  const priceLine = (k, lbl) => ps[k] ? `<div>${lbl}: trung vị <b>${fmtM(ps[k].median)}</b>${ps[k].q1 != null ? ` (nửa số khách trong khoảng ${fmtM(ps[k].q1)} – ${fmtM(ps[k].q3)})` : ""}, dựa trên ${ps[k].n} khách</div>` : `<div class="meta">${lbl}: chưa có khách nêu ngân sách.</div>`;
+  const gapList = gapOnlyEmpty ? d.gaps.filter((g) => g.status === "chưa có hàng") : d.gaps;
+  const gapRows = gapList.map((g) => `<tr><td>${g.deal === "mua" ? "Mua" : "Thuê"}</td><td><b>${esc(g.district)}</b></td><td>${esc(g.price)}</td><td>${g.demand}</td><td>${g.supply}</td>
+    <td><span class="tg ${g.status === "đủ hàng" ? "up" : g.status === "thiếu hàng" ? "warn" : "down"}">${esc(g.status)}</span></td>
+    <td>${g.leads.map((l) => `<a href="#" onclick="gotoLead('${esc(l.id)}');return false">${esc(l.author)}</a>`).join(", ")}</td></tr>`).join("");
+  $("#marketBox").innerHTML = `
+    ${warn.length ? `<div class="box" style="border-color:var(--warn)">${warn.join("<br>")}</div>` : ""}
+    <div class="box"><h4>Tổng quan ${d.days} ngày gần nhất</h4>
+      <div class="kv"><div>Số khách trong kỳ: <b>${d.total}</b></div><div>Mua <b>${d.deals.mua}</b> · Thuê <b>${d.deals.thue}</b> · Chưa rõ <b>${d.deals.chua_ro}</b></div></div>
+      <div style="margin-top:8px">${priceLine("mua", "Ngân sách mua")}${priceLine("thue", "Ngân sách thuê (mỗi tháng)")}</div>
+      <div class="meta" style="margin-top:8px">Dựa trên ${cv.total} khách: ${cv.district} (${pc(cv.district)}%) có nêu khu vực, ${cv.budget} (${pc(cv.budget)}%) có nêu ngân sách, ${cv.floors} (${pc(cv.floors)}%) nêu số tầng. Khách nêu nhiều khu vực được tính vào từng khu vực. Số liệu chỉ phản ánh khách trong các nhóm bạn đang quét.</div>
+      <div style="margin-top:8px" class="meta">Khách mới theo ${gran} (cũ → mới)</div>${spark(d.totals_series)}</div>
+    <div class="two">
+      <div class="box"><h4>Đang tăng so với tuần trước</h4>${moverList(d.movers.up)}</div>
+      <div class="box"><h4>Đang giảm so với tuần trước</h4>${moverList(d.movers.down)}</div>
+    </div>
+    ${trendTable("Khu vực", d.tables.district, gran, "Tuần này = 7 ngày gần nhất, tuần trước = 7 ngày liền trước đó. Chỉ gắn nhãn tăng/giảm khi có ít nhất 3 khách và chênh từ 2 khách trở lên; ít hơn thì ghi “Ít dữ liệu”.")}
+    ${trendTable("Tầm giá mua", d.tables.buy_price, gran, "")}
+    ${trendTable("Tầm giá thuê (triệu/tháng)", d.tables.rent_price, gran, "")}
+    ${trendTable("Số tầng khách hỏi", d.tables.floors, gran, "")}
+    <div class="box"><div class="row"><h4 style="margin:0">Bản đồ nhiệt: khu vực × tầm giá</h4>
+      <span class="tools seg"><button class="${marketDeal === "mua" ? "on" : ""}" onclick="setMarketDeal('mua')">Mua</button><button class="${marketDeal === "thue" ? "on" : ""}" onclick="setMarketDeal('thue')">Thuê</button></span></div>
+      <div style="margin-top:8px">${heatTable(d.heat, marketDeal)}</div></div>
+    <div class="box"><div class="row"><h4 style="margin:0">Đối chiếu với kho hàng</h4>
+        <label class="meta"><input type="checkbox" ${gapOnlyEmpty ? "checked" : ""} onchange="setGapFilter(this.checked)" /> Chỉ hiện nhóm chưa có căn “Còn hàng” khớp</label></div>
+      <div class="meta" style="margin-bottom:6px">Nhóm nhu cầu có từ 2 khách đang chăm sóc trở lên (chưa chốt, chưa loại) so với số căn “Còn hàng” trong kho cùng khu vực và tầm giá. Nhấn tên khách để mở hồ sơ.</div>
+      <div class="scroll-x"><table><thead><tr><th>Loại</th><th>Khu vực</th><th>Tầm giá</th><th>Khách cần</th><th>Căn còn hàng</th><th>Tình trạng</th><th>Khách</th></tr></thead>
+      <tbody>${gapRows || `<tr><td colspan="7" class="meta">${gapOnlyEmpty ? "Không có nhóm nhu cầu nào (từ 2 khách) đang hoàn toàn thiếu hàng. Bỏ chọn bộ lọc để xem cả nhóm thiếu hàng và đủ hàng." : "Chưa có nhóm nhu cầu nào đủ 2 khách trở lên."}</td></tr>`}</tbody></table></div>
+      ${d.idle_supply.length ? `<div style="margin-top:10px"><b>Căn trong kho chưa có khách quan tâm trong kỳ này:</b><div class="meta">${d.idle_supply.map((i) => `${esc(i.title)} (${esc(i.district)}, ${esc(i.price)})`).join(" · ")}</div></div>` : ""}</div>`;
+}
+
+/* ---------- cài đặt ---------- */
+const lines = (t) => t.split("\n").map((x) => x.trim()).filter(Boolean);
+const tplList = (t) => t.split(/\n\s*---\s*\n/).map((x) => x.trim()).filter(Boolean);
+async function loadConfig() {
+  try {
+    config = await api("/api/config");
+    $("#tgChat").value = config.telegram_chat_id || ""; $("#tgMin").value = config.telegram_min_score; $("#tgHour").value = config.report_hour;
+    $("#gsheetUrl").value = config.gsheet_webhook_url || "";
+    renderLastSheet(config.last_gsheet_push);
+    $("#tokenState").textContent = config.telegram_token_set ? "(đã lưu một token)" : "(chưa có)";
+    $("#slaMin").value = config.sla_minutes; $("#slaScore").value = config.sla_min_score; $("#mlEnabled").checked = !!config.ml_enabled;
+    $("#autoCommentEnabled").checked = config.auto_comment !== false;
+    $("#autoCommentMinScore").value = config.auto_comment_min_score || 1;
+    $("#autoCommentTpls").value = (config.auto_comment_templates || []).join("\n---\n");
+    renderAutoCommentBtn(config.auto_comment !== false);
+    $("#schedEnabled").checked = !!config.schedule_enabled;
+    $("#schedStart").value = config.schedule_start || "08:00";
+    $("#schedEnd").value = config.schedule_end || "22:00";
+    $("#schedBrowser").checked = !!config.schedule_manage_browser;
+    $("#schedStatus").textContent = config.schedule_enabled
+      ? (config.schedule_active_now ? `Đang trong giờ chạy (${config.schedule_start} – ${config.schedule_end}).` : `Đang ngoài giờ chạy (${config.schedule_start} – ${config.schedule_end}) — hệ thống tạm dừng.`)
+      : "Đang tắt lịch tự động (chạy thủ công 24/7).";
+    $("#edgeBuy").value = (config.price_buy_edges || []).join(", "); $("#edgeRent").value = (config.price_rent_edges || []).join(", ");
+    $("#minSave").value = config.min_save_score; $("#maxAge").value = config.max_age_hours;
+    $("#kwIntent").value = config.must_have_intent.join("\n"); $("#kwExclude").value = config.strict_exclude.join("\n");
+    $("#kwAgent").value = config.agent_phrases.join("\n"); $("#kwDistricts").value = config.districts.join("\n"); $("#kwPriority").value = config.priority_districts.join("\n");
+    $("#tplComment").value = config.templates.comment.join("\n---\n"); $("#tplDm").value = config.templates.dm.join("\n---\n");
+    $("#districtList").innerHTML = config.districts.map((d) => `<option value="${esc(d)}">`).join("");
+  } catch (e) {}
+}
+const parseEdges = (t) => t.split(/[\s,;]+/).filter(Boolean).map(Number);
+function validEdges(a) { return a.length >= 1 && a.length <= 8 && a.every((x) => isFinite(x) && x > 0) && a.every((x, i) => i === 0 || x > a[i - 1]); }
+async function saveConfig() {
+  const eb = parseEdges($("#edgeBuy").value), er = parseEdges($("#edgeRent").value);
+  if (!validEdges(eb) || !validEdges(er)) { toast("Mốc khoảng giá không hợp lệ: cần 1–8 số dương, tăng dần."); return; }
+  try {
+    await api("/api/config", { method: "POST", body: {
+      telegram_token: $("#tgToken").value, telegram_chat_id: $("#tgChat").value, telegram_min_score: $("#tgMin").value, report_hour: $("#tgHour").value,
+      gsheet_webhook_url: $("#gsheetUrl").value.trim(),
+      min_save_score: $("#minSave").value, max_age_hours: $("#maxAge").value, sla_minutes: $("#slaMin").value, sla_min_score: $("#slaScore").value, ml_enabled: $("#mlEnabled").checked,
+      auto_comment: $("#autoCommentEnabled").checked, auto_comment_min_score: $("#autoCommentMinScore").value,
+      auto_comment_templates: tplList($("#autoCommentTpls").value),
+      schedule_enabled: $("#schedEnabled").checked, schedule_start: $("#schedStart").value || "08:00",
+      schedule_end: $("#schedEnd").value || "22:00", schedule_manage_browser: $("#schedBrowser").checked,
+      price_buy_edges: eb, price_rent_edges: er,
+      must_have_intent: lines($("#kwIntent").value), strict_exclude: lines($("#kwExclude").value), agent_phrases: lines($("#kwAgent").value),
+      districts: lines($("#kwDistricts").value), priority_districts: lines($("#kwPriority").value),
+      templates: { comment: tplList($("#tplComment").value), dm: tplList($("#tplDm").value) } } });
+    $("#tgToken").value = ""; await loadConfig(); toast("Đã lưu cài đặt.");
+  } catch (e) { toast("Không lưu được cài đặt."); }
+}
+async function testTelegram() { try { const r = await api("/api/telegram/test", { method: "POST" }); toast(r.ok ? "Đã gửi tin thử, kiểm tra Telegram." : r.error); } catch (e) { toast("Không gọi được Bridge."); } }
+async function backupNow() { try { const r = await api("/api/backup", { method: "POST" }); toast("Đã sao lưu: " + r.file); } catch (e) { toast("Sao lưu thất bại."); } }
+async function loadMl() {
+  try {
+    const d = await api("/api/ml/status"), s = d.status;
+    $("#mlBox").innerHTML = `<div>Trạng thái: <b style="color:${s.active ? "var(--ok)" : "var(--warn)"}">${s.active ? "đang áp dụng" : "chưa áp dụng"}</b>${s.reason ? " — " + esc(s.reason) : ""}</div>
+      <div>Mẫu đã học: ${s.n_pos} khách đáng liên hệ · ${s.n_neg} khách rác/không hợp${s.bal_acc != null ? " · độ chính xác ước tính " + Math.round(s.bal_acc * 100) + "%" : ""}</div>
+      ${d.top_pos.length ? `<div style="margin-top:6px">Dấu hiệu của khách đáng liên hệ: ${d.top_pos.map(esc).join(", ")}</div>` : ""}
+      ${d.top_neg.length ? `<div>Dấu hiệu của bài bị loại: ${d.top_neg.map(esc).join(", ")}</div>` : ""}`;
+    $("#mlDropped").innerHTML = d.dropped.length
+      ? `<h4 style="margin:12px 0 4px">Bài bị tự loại gần đây (khôi phục nếu bị loại nhầm)</h4>` + d.dropped.slice(0, 15).map((i) =>
+        `<div class="note"><div class="row"><span><b>${esc(i.payload.author)}</b> <span class="meta">${new Date(i.t * 1000).toLocaleString("vi-VN")}</span></span><button onclick="restoreDropped('${esc(i.id)}')">Khôi phục</button></div>${esc(i.payload.content.slice(0, 200))}</div>`).join("")
+      : "";
+  } catch (e) { $("#mlBox").textContent = "Không tải được trạng thái."; }
+}
+async function trainMl() { try { await api("/api/ml/train", { method: "POST" }); await loadMl(); toast("Đã huấn luyện lại."); } catch (e) { toast("Huấn luyện thất bại."); } }
+async function restoreDropped(id) { try { await api("/api/ml/restore", { method: "POST", body: { id } }); await loadMl(); await poll(); toast("Đã khôi phục về danh sách khách."); } catch (e) { toast("Không khôi phục được."); } }
+async function loadBlocked() {
+  try {
+    const d = await api("/api/blocked");
+    $("#blockedBox").innerHTML = d.blocked.map((b) => `<div class="row"><span>${esc(b.label)} <span class="meta">${esc(b.key.slice(0, 60))}</span></span><button onclick="unblock('${encodeURIComponent(b.key)}')">Bỏ chặn</button></div>`).join("") || "Chưa có.";
+  } catch (e) {}
+}
+async function unblock(k) { await api("/api/blocked", { method: "DELETE", body: { key: decodeURIComponent(k) } }); loadBlocked(); }
+
+/* ---------- điều khiển chung ---------- */
+let isPaused = false;
+function renderAutoCommentBtn(on) {
+  const b = $("#btnAutoComment");
+  if (!b) return;
+  b.textContent = "Tự comment: " + (on ? "BẬT" : "TẮT");
+  b.classList.toggle("on", !!on);
+}
+async function toggleAutoComment() {
+  const next = !(config && config.auto_comment !== false);
+  try {
+    await api("/api/config", { method: "POST", body: { auto_comment: next } });
+    if (config) config.auto_comment = next;
+    if ($("#autoCommentEnabled")) $("#autoCommentEnabled").checked = next;
+    renderAutoCommentBtn(next);
+    toast(next ? "Đã BẬT tự động bình luận theo mẫu." : "Đã TẮT tự động bình luận.");
+    addLog(next ? "BẬT tự comment" : "TẮT tự comment");
+  } catch (e) { toast("Không đổi được trạng thái tự comment."); }
+}
+function renderPause(p) {
+  isPaused = p;
+  const b = $("#btnPause");
+  if (!b) return;
+  b.textContent = p ? "ĐÃ TẠM DỪNG (Bấm để chạy lại)" : "Đang quét (Bấm để dừng)";
+  b.className = p ? "danger" : "success";
+}
+function renderSheetBtn(n) {
+  const b = $("#btnSheet");
+  if (!b || b.disabled) return;
+  b.textContent = n > 0 ? `Đẩy Google Sheets (${n})` : "Đẩy Google Sheets";
+}
+function renderLastSheet(info) {
+  const el = $("#gsheetLast");
+  if (!el) return;
+  if (!info || !info.time) { el.textContent = "Chưa đẩy lần nào."; return; }
+  el.textContent = `Lần đẩy gần nhất: ${info.time} (thêm ${info.added || 0} khách${info.skipped ? ", bỏ qua trùng " + info.skipped : ""}).`;
+}
+async function pushSheet(mode) {
+  if (mode === "all" && !confirm("Đẩy lại toàn bộ danh sách khách sang Google Sheets? (Các dòng đã có ID trên Sheet sẽ tự động bỏ qua để không trùng)")) return;
+  const b = $("#btnSheet");
+  const prevText = b ? b.textContent : "";
+  if (b) { b.disabled = true; b.textContent = "Đang đẩy Sheet…"; }
+  try {
+    const r = await api("/api/gsheet/push", { method: "POST", body: { mode: mode || "new" } });
+    if (!r.ok) {
+      toast(r.error || "Đẩy Google Sheets thất bại.");
+    } else if (r.pushed === 0) {
+      toast(r.message || "Không có khách mới nào chưa đẩy.");
+    } else {
+      const msg = `Đã đẩy ${r.added} khách lên Google Sheets lúc ${r.push_time}` + (r.skipped ? ` (trùng ${r.skipped})` : "");
+      toast(msg);
+      addLog(`Đẩy Sheet: +${r.added} (${r.push_time})`);
+      renderLastSheet({ time: r.push_time, added: r.added, skipped: r.skipped });
+      await poll();
+    }
+  } catch (e) {
+    toast("Không gọi được Bridge để đẩy Google Sheets.");
+  } finally {
+    if (b) { b.disabled = false; b.textContent = prevText; }
+    poll();
+  }
+}
+async function togglePause() {
+  try {
+    const r = await api("/api/pause", { method: "POST", body: { paused: !isPaused } });
+    renderPause(!!r.paused);
+    toast(r.paused ? "Đã tạm dừng quét trên toàn hệ thống." : "Đã tiếp tục quét.");
+    addLog(r.paused ? "Tạm dừng quét" : "Tiếp tục quét");
+  } catch (e) { toast("Không đổi được trạng thái, kiểm tra Bridge."); }
+}
+function toggleLive() { ui.live = !ui.live; $("#btnLive").textContent = "Trực chiến: " + (ui.live ? "BẬT" : "TẮT"); $("#btnLive").classList.toggle("on", ui.live); saveUi(); }
+function toggleFocus() { ui.focus = !ui.focus; $("#btnFocus").textContent = "Tập trung sâu: " + (ui.focus ? "BẬT" : "TẮT"); $("#btnFocus").classList.toggle("on", ui.focus); saveUi(); toast(ui.focus ? "Tắt âm thanh, giọng nói và thông báo." : "Đã tắt Tập trung sâu."); }
+function toggleVoice() { ui.voice = !ui.voice; $("#btnVoice").textContent = "Giọng nói: " + (ui.voice ? "BẬT" : "TẮT"); $("#btnVoice").classList.toggle("on", ui.voice); saveUi(); }
+/* ---------- mở sẵn link nhóm FB ---------- */
+async function loadLaunchLinks() {
+  try {
+    const d = await api("/api/launch-links");
+    $("#lnMay1").value = (d.may1 || []).join("\n");
+    $("#lnMay1Edge2").value = (d.may1_edge2 || []).join("\n");
+    $("#lnAutoChrono").checked = d.auto_chrono !== false;
+    $("#lnStatus").textContent = `Đang lưu: Thorium 1 (${(d.may1 || []).length}/50) · Thorium 2 (${(d.may1_edge2 || []).length}/50).`;
+  } catch (e) {
+    $("#lnStatus").textContent = "Không tải được danh sách link, kiểm tra Bridge.";
+  }
+}
+async function saveLaunchLinks() {
+  const may1 = lines($("#lnMay1").value);
+  const may1_edge2 = lines($("#lnMay1Edge2").value);
+  const auto_chrono = $("#lnAutoChrono").checked;
+  try {
+    const d = await api("/api/launch-links", { method: "POST", body: { may1, may1_edge2, auto_chrono } });
+    $("#lnMay1").value = (d.may1 || []).join("\n");
+    $("#lnMay1Edge2").value = (d.may1_edge2 || []).join("\n");
+    $("#lnStatus").textContent = `Đã lưu: Thorium 1 (${(d.may1 || []).length}/50) · Thorium 2 (${(d.may1_edge2 || []).length}/50) (đã đồng bộ links_may1*.txt).`;
+    toast("Đã lưu danh sách link Máy 1.");
+    addLog("Lưu danh sách link Máy 1");
+  } catch (e) { toast("Không lưu được danh sách link."); }
+}
+async function openLaunchLinks(worker) {
+  try {
+    const r = await api("/api/launch-links/open", { method: "POST", body: { worker: worker || "may1" } });
+    toast(r.ok ? `Đã mở ${r.opened} tab bằng Thorium.` : (r.error || "Không mở được Thorium."));
+  } catch (e) { toast("Không gọi được Bridge."); }
+}
+
+function switchTab(name, keepSelection) {
+  const isLeadView = (name === "workspace" || name === "contacted");
+  const panelName = isLeadView ? "workspace" : name;
+  ["workspace", "inventory", "report", "market", "links", "settings"].forEach((t) => $("#tab-" + t).classList.toggle("hidden", t !== panelName));
+  document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+  if (isLeadView) {
+    workspaceMode = (name === "contacted") ? "contacted" : "new";
+    if ($("#qBtnNew")) $("#qBtnNew").classList.toggle("on", workspaceMode === "new");
+    if ($("#qBtnContacted")) $("#qBtnContacted").classList.toggle("on", workspaceMode === "contacted");
+    if ($("#fStage")) $("#fStage").classList.toggle("hidden", workspaceMode === "new");
+    if (!keepSelection) {
+      const list = filteredLeads();
+      if (!list.some((x) => x.id === selectedId)) selectedId = list[0]?.id || null;
+      renderLeads();
+      renderDetail();
+    }
+  }
+  if (name === "report") renderReport(); if (name === "market") loadMarket(); if (name === "inventory") loadInventory(); if (name === "links") loadLaunchLinks(); if (name === "settings") { loadConfig(); loadBlocked(); loadMl(); }
+}
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
+  if ($("#tab-workspace").classList.contains("hidden")) return;
+  const k = e.key.toLowerCase();
+  if (k === "r") speakSelected(); else if (k === "c") copyScript("dm"); else if (k === "u") copyContact();
+  else if (k === "z") openZalo(); else if (k === "d") markContacted(); else if (k === "l") markSpam();
+});
+
+/* ---------- khởi động ---------- */
+$("#fStage").innerHTML = `<option value="all">Tất cả đã nhắn</option>` + STAGES.filter((s) => s !== "Mới bắt").map((s) => `<option>${s}</option>`).join("");
+$("#btnLive").textContent = "Trực chiến: " + (ui.live ? "BẬT" : "TẮT"); $("#btnLive").classList.toggle("on", ui.live);
+$("#btnFocus").textContent = "Tập trung sâu: " + (ui.focus ? "BẬT" : "TẮT"); $("#btnFocus").classList.toggle("on", ui.focus);
+$("#btnVoice").textContent = "Giọng nói: " + (ui.voice ? "BẬT" : "TẮT"); $("#btnVoice").classList.toggle("on", ui.voice);
+loadConfig().then(() => poll()).then(() => renderDetail());
+setInterval(poll, 4000);
+setInterval(() => { renderFollowups(); if (!$("#tab-workspace").classList.contains("hidden")) renderLeads(); }, 60000);
+</script>
+</body>
+</html>
