@@ -15,6 +15,7 @@ import io
 import json
 import math
 import os
+import random
 import re
 import shutil
 import sqlite3
@@ -130,6 +131,10 @@ HEARTBEAT_ALERTED = False
 AUTH_ALERT_LOCK = threading.Lock()
 AUTH_ALERT_TS = {}
 AUTH_ALERT_COOLDOWN = 1800
+COMMENT_PICK_LOCK = threading.Lock()
+COMMENT_DECK = []
+COMMENT_DECK_SOURCE = ()
+LAST_COMMENT_TEXT = ""
 
 
 # ───────────────────────── Tiện ích chung ─────────────────────────
@@ -1704,11 +1709,34 @@ def api_pause():
 
 
 def build_comment_text(cfg):
-    import random
-    tpls = [str(x).strip() for x in (cfg.get("auto_comment_templates") or []) if str(x).strip()]
+    """Chọn ngẫu nhiên mẫu bình luận theo kiểu shuffle-bag, tránh trùng 2 lần liên tiếp."""
+    global COMMENT_DECK, COMMENT_DECK_SOURCE, LAST_COMMENT_TEXT
+    seen = set()
+    tpls = []
+    for x in (cfg.get("auto_comment_templates") or []):
+        s = str(x).strip()
+        if s and s not in seen:
+            seen.add(s)
+            tpls.append(s)
     if not tpls:
         return ""
-    return random.choice(tpls)
+    if len(tpls) == 1:
+        with COMMENT_PICK_LOCK:
+            LAST_COMMENT_TEXT = tpls[0]
+        return tpls[0]
+
+    src_key = tuple(tpls)
+    with COMMENT_PICK_LOCK:
+        if COMMENT_DECK_SOURCE != src_key or not COMMENT_DECK:
+            COMMENT_DECK_SOURCE = src_key
+            COMMENT_DECK = list(tpls)
+            random.shuffle(COMMENT_DECK)
+            if COMMENT_DECK[-1] == LAST_COMMENT_TEXT:
+                swap_idx = random.randrange(len(COMMENT_DECK) - 1)
+                COMMENT_DECK[-1], COMMENT_DECK[swap_idx] = COMMENT_DECK[swap_idx], COMMENT_DECK[-1]
+        picked = COMMENT_DECK.pop()
+        LAST_COMMENT_TEXT = picked
+        return picked
 
 
 def remember_group_name(c, cfg, raw_url, raw_name):
