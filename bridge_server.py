@@ -1782,17 +1782,21 @@ def webhook_batch():
                 counts[status] = counts.get(status, 0) + 1
                 if status == "ok" and auto_cmt and p.get("source_type") != "comment" and p.get("platform") == "facebook":
                     lead = extra.get("lead")
-                    cmt_text = build_comment_text(cfg) if (lead and lead["score"] >= min_cmt_score) else ""
-                    if cmt_text:
-                        comment_tasks.append({
-                            "lead_id": lead["id"],
-                            "author": lead["author"],
-                            "content_hint": lead["content"][:80],
-                            "url": lead["url"],
-                            "text": cmt_text,
-                        })
+                    if lead and lead["score"] >= min_cmt_score:
+                        cmt_text = build_comment_text(cfg)
+                        if cmt_text:
+                            comment_tasks.append({
+                                "lead_id": lead["id"],
+                                "author": lead["author"],
+                                "content_hint": lead["content"][:80],
+                                "url": lead["url"],
+                                "text": cmt_text,
+                            })
+                        else:
+                            log(f"[Tự bình luận] Bỏ qua lead {lead['id']} ({lead['author']}) vì chưa có mẫu bình luận trong Cài đặt!")
     if scanned > 0 or items:
-        log(f"[Quét] +{max(scanned, len(items))} bài | ứng viên: {len(items)} | lưu: {counts['ok']} | lọc: {counts['filtered']} | trùng: {counts['duplicate']}")
+        cmt_info = f" | lệnh comment: {len(comment_tasks)}" if comment_tasks else ""
+        log(f"[Quét] +{max(scanned, len(items))} bài | ứng viên: {len(items)} | lưu: {counts['ok']} | lọc: {counts['filtered']} | trùng: {counts['duplicate']}{cmt_info}")
     return jsonify({"status": "ok", **counts, "comment_tasks": comment_tasks})
 
 
@@ -1801,11 +1805,19 @@ def api_auto_comment_done():
     p = request.get_json(silent=True) or {}
     lead_id = (p.get("lead_id") or "").strip()
     text = (p.get("text") or "").strip()
+    ok = p.get("ok", True)
+    error = (p.get("error") or "").strip()
     if not lead_id:
         abort(400)
     with db() as c:
         if c.execute("SELECT 1 FROM leads WHERE id=?", (lead_id,)).fetchone():
-            add_note(c, lead_id, f"Đã tự động bình luận: {text[:300]}")
+            if ok:
+                add_note(c, lead_id, f"Đã tự động bình luận: {text[:300]}")
+                log(f"[Tự bình luận] Thành công cho lead {lead_id}")
+            else:
+                reason = error or "Không rõ nguyên nhân"
+                add_note(c, lead_id, f"Tự động bình luận thất bại: {reason[:240]}")
+                log(f"[Tự bình luận] Thất bại cho lead {lead_id}: {reason}")
             touch(c, lead_id)
     return jsonify({"ok": True})
 

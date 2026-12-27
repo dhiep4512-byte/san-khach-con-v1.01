@@ -240,9 +240,8 @@
   const sentKeys = new Set();
   const commentQueue = [];
   const commentedIds = new Set();
-  const commentHourTimestamps = [];
-  let lastCommentTs = 0;
   let commentProcessing = false;
+  let pendingBatchSends = 0;
   const rnd = (a, b) => a + Math.random() * (b - a);
 
   let totalScannedPage = 0;
@@ -964,8 +963,9 @@
 
       if (!isBuyer) return;
 
+      const postUrl = fbLink(postEl, false);
       buyerPostRoots.add(postEl);
-      buyerPostEls.push({ el: postEl, author, contentFold: fold(text).slice(0, 80) });
+      buyerPostEls.push({ el: postEl, author, url: postUrl, contentFold: fold(text).slice(0, 120) });
       if (buyerPostEls.length > 60) buyerPostEls.shift();
 
       const key = "post|" + author + "|" + fold(text).slice(0, 140);
@@ -980,7 +980,7 @@
         author_url: authorUrl,
         group: baseGroup,
         content: text,
-        url: fbLink(postEl, false),
+        url: postUrl,
         age_hours: fbAge(postEl, false)
       });
     });
@@ -1096,12 +1096,33 @@
   }
 
   // ---------------- TỰ COMMENT THEO MẪU ----------------
+  function isVisibleEl(el) {
+    if (!el || !document.contains(el)) return false;
+    const style = window.getComputedStyle(el);
+    if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0") return false;
+    const rect = el.getBoundingClientRect();
+    return rect.width > 12 && rect.height > 10;
+  }
+
   function findBuyerPostElForTask(task) {
-    const hint = fold(task.content_hint || "").slice(0, 60);
+    const hint = fold(task.content_hint || "").slice(0, 80);
+    const taskUrl = (task.url || "").trim();
+    const hasRealUrl = isRealPostHref(taskUrl);
+
+    if (hasRealUrl) {
+      for (let i = buyerPostEls.length - 1; i >= 0; i--) {
+        const item = buyerPostEls[i];
+        if (!item.el || !document.contains(item.el)) continue;
+        if (item.url && item.url === taskUrl) return item.el;
+      }
+    }
+
     for (let i = buyerPostEls.length - 1; i >= 0; i--) {
       const item = buyerPostEls[i];
       if (!item.el || !document.contains(item.el)) continue;
-      if (hint && item.contentFold.includes(hint.slice(0, 40))) return item.el;
+      if (hint && (item.contentFold.includes(hint.slice(0, 40)) || hint.includes(item.contentFold.slice(0, 35)))) {
+        return item.el;
+      }
       if (task.author && item.author === task.author && (!hint || item.contentFold.slice(0, 20) === hint.slice(0, 20))) {
         return item.el;
       }
@@ -1109,12 +1130,128 @@
     return null;
   }
 
-  function findCommentTextbox(postEl) {
-    const boxes = [...postEl.querySelectorAll('div[contenteditable="true"][role="textbox"]')];
-    return boxes.find((b) => {
-      const lbl = fold(b.getAttribute("aria-label") || "");
+  function findCommentTextbox(scopeEl) {
+    if (!scopeEl) return null;
+    const boxes = [...scopeEl.querySelectorAll('div[contenteditable="true"][role="textbox"]')].filter(isVisibleEl);
+    if (!boxes.length) return null;
+    const isCommentLabel = (b) => {
+      const lbl = fold(b.getAttribute("aria-label") || b.getAttribute("aria-placeholder") || "");
       return !lbl || lbl.includes("binh luan") || lbl.includes("comment") || lbl.includes("viet");
-    }) || boxes[0] || null;
+    };
+    const isReplyLabel = (b) => {
+      const lbl = fold(b.getAttribute("aria-label") || b.getAttribute("aria-placeholder") || "");
+      return lbl.includes("tra loi") || lbl.includes("reply");
+    };
+    return boxes.find((b) => isCommentLabel(b) && !isReplyLabel(b)) ||
+      boxes.find(isCommentLabel) ||
+      boxes[0] ||
+      null;
+  }
+
+  function findVisibleCommentDialog() {
+    const dialogs = [...document.querySelectorAll('div[role="dialog"]')].filter(isVisibleEl);
+    for (let i = dialogs.length - 1; i >= 0; i--) {
+      const d = dialogs[i];
+      const rect = d.getBoundingClientRect();
+      if (rect.width < 300 || rect.height < 180) continue;
+      if (findCommentTextbox(d)) return d;
+    }
+    return null;
+  }
+
+  function findCommentButton(postEl) {
+    const direct = postEl.querySelector('[data-ad-rendering-role="comment_button"]');
+    if (direct && !isInsideComment(direct, postEl)) {
+      const btn = direct.closest('[role="button"]') || direct;
+      if (isVisibleEl(btn)) return btn;
+    }
+    return [...postEl.querySelectorAll('[role="button"]')].find((b) => {
+      if (isInsideComment(b, postEl) || !isVisibleEl(b)) return false;
+      const lbl = fold(b.getAttribute("aria-label") || "");
+      if (lbl === "binh luan" || lbl === "comment" || lbl === "leave a comment" || lbl === "viet binh luan") return true;
+      const txt = fold(getElText(b));
+      return txt === "binh luan" || txt === "comment";
+    }) || null;
+  }
+
+  function findCommentSubmitButton(box, scopeEl) {
+    const roots = [box.closest("form"), box.parentElement && box.parentElement.parentElement, scopeEl].filter(Boolean);
+    for (const root of roots) {
+      const focused = root.querySelector('#focused-state-composer-submit [role="button"], #focused-state-composer-submit');
+      if (focused && isVisibleEl(focused) && focused.getAttribute("aria-disabled") !== "true") {
+        return focused;
+      }
+      const btns = [...root.querySelectorAll('[role="button"], button')].filter((b) => {
+        if (!isVisibleEl(b) || b.getAttribute("aria-disabled") === "true" || b.disabled) return false;
+        const lbl = fold(b.getAttribute("aria-label") || "");
+        return lbl === "binh luan" || lbl === "comment" || lbl === "gui" || lbl === "send" || lbl === "dang" || lbl === "post";
+      });
+      if (btns.length) return btns[btns.length - 1];
+    }
+    return null;
+  }
+
+  function insertTextIntoCommentBox(box, text) {
+    const targetSnippet = fold(text).slice(0, 20);
+    const hasInserted = () => {
+      const cur = fold(getElText(box));
+      return cur.length > 0 && (!targetSnippet || cur.includes(targetSnippet));
+    };
+
+    try {
+      box.click();
+      box.focus();
+      const sel = window.getSelection();
+      if (sel) {
+        const range = document.createRange();
+        range.selectNodeContents(box);
+        range.collapse(false);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      document.execCommand("selectAll", false, null);
+      document.execCommand("insertText", false, text);
+    } catch (e) {}
+
+    if (hasInserted()) return true;
+
+    // Dự phòng cho trình soạn thảo Lexical mới của Facebook (nghe sự kiện beforeinput / paste)
+    try {
+      box.focus();
+      box.dispatchEvent(new InputEvent("beforeinput", {
+        inputType: "insertText",
+        data: text,
+        bubbles: true,
+        cancelable: true
+      }));
+    } catch (e) {}
+
+    if (hasInserted()) return true;
+
+    try {
+      box.focus();
+      const dt = new DataTransfer();
+      dt.setData("text/plain", text);
+      box.dispatchEvent(new ClipboardEvent("paste", {
+        clipboardData: dt,
+        bubbles: true,
+        cancelable: true
+      }));
+    } catch (e) {}
+
+    return hasInserted();
+  }
+
+  function closeDialogSilently(dlg) {
+    if (!dlg || !document.contains(dlg)) return;
+    const closeBtn = dlg.querySelector(
+      '[role="button"][aria-label="Đóng"], [role="button"][aria-label="Close"], [aria-label="Đóng"], [aria-label="Close"]'
+    );
+    if (closeBtn) {
+      closeBtn.click();
+    } else {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true }));
+    }
   }
 
   function submitFbComment(postEl, text) {
@@ -1123,44 +1260,116 @@
         postEl.scrollIntoView({ behavior: "smooth", block: "center" });
       } catch (e) {}
 
-      const tryTypeAndSend = (box) => {
-        if (!box) return resolve(false);
+      const typeAndSend = (box, scopeEl, openedDialog) => {
+        if (!box) return resolve({ ok: false, reason: "Không tìm thấy ô nhập bình luận" });
         try {
-          box.focus();
-          document.execCommand("selectAll", false, null);
-          document.execCommand("insertText", false, text);
-          setTimeout(() => {
-            try {
-              const enterOpts = { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true };
-              box.dispatchEvent(new KeyboardEvent("keydown", enterOpts));
-              box.dispatchEvent(new KeyboardEvent("keypress", enterOpts));
-              box.dispatchEvent(new KeyboardEvent("keyup", enterOpts));
-              resolve(true);
-            } catch (e) {
-              resolve(false);
-            }
-          }, 500);
-        } catch (e) {
-          resolve(false);
+          box.scrollIntoView({ behavior: "smooth", block: "center" });
+        } catch (e) {}
+
+        const inserted = insertTextIntoCommentBox(box, text);
+        if (!inserted) {
+          if (openedDialog) closeDialogSilently(openedDialog);
+          return resolve({ ok: false, reason: "Không nhập được chữ vào ô bình luận (Lexical)" });
         }
+
+        const snippet = fold(text).slice(0, 20);
+        const isCleared = () => {
+          if (!document.contains(box)) return true;
+          const cur = fold(getElText(box));
+          return cur.length === 0 || (snippet && !cur.includes(snippet));
+        };
+
+        const dispatchEnter = () => {
+          try {
+            box.focus();
+            const enterOpts = { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true };
+            box.dispatchEvent(new KeyboardEvent("keydown", enterOpts));
+            box.dispatchEvent(new KeyboardEvent("keypress", enterOpts));
+            box.dispatchEvent(new KeyboardEvent("keyup", enterOpts));
+          } catch (e) {}
+        };
+
+        setTimeout(() => {
+          try {
+            const submitBtn = findCommentSubmitButton(box, scopeEl);
+            if (submitBtn) {
+              submitBtn.click();
+            } else {
+              dispatchEnter();
+            }
+
+            setTimeout(() => {
+              if (!isCleared()) {
+                // Thử dự phòng thêm 1 lần bằng Enter hoặc nút Gửi nếu vẫn còn chữ trong ô
+                const retryBtn = findCommentSubmitButton(box, scopeEl);
+                if (retryBtn) retryBtn.click();
+                dispatchEnter();
+              }
+
+              setTimeout(() => {
+                const ok = isCleared();
+                if (openedDialog) {
+                  setTimeout(() => closeDialogSilently(openedDialog), 600);
+                }
+                resolve(ok ? { ok: true } : { ok: false, reason: "Đã nhập nhưng nút gửi/Enter không gửi được bình luận" });
+              }, 1100);
+            }, 700);
+          } catch (e) {
+            if (openedDialog) closeDialogSilently(openedDialog);
+            resolve({ ok: false, reason: "Lỗi khi gửi bình luận: " + String(e) });
+          }
+        }, 550);
       };
 
-      let box = findCommentTextbox(postEl);
-      if (box) {
-        setTimeout(() => tryTypeAndSend(box), 400);
+      const inlineBox = findCommentTextbox(postEl);
+      if (inlineBox) {
+        setTimeout(() => typeAndSend(inlineBox, postEl, null), 450);
         return;
       }
-      const cmtBtn = [...postEl.querySelectorAll('[role="button"]')].find((b) => {
-        const lbl = fold(b.getAttribute("aria-label") || "");
-        return lbl === "binh luan" || lbl === "comment" || lbl === "leave a comment" || lbl === "viet binh luan";
-      });
-      if (!cmtBtn) return resolve(false);
+
+      const cmtBtn = findCommentButton(postEl);
+      if (!cmtBtn) {
+        return resolve({ ok: false, reason: "Không tìm thấy nút Bình luận trên bài viết" });
+      }
       cmtBtn.click();
-      setTimeout(() => {
-        box = findCommentTextbox(postEl);
-        tryTypeAndSend(box);
-      }, 1200);
+
+      // Facebook có thể mở khung bình luận ngay trong bài HOẶC mở popup div[role="dialog"]
+      let attempts = 0;
+      const pollTimer = setInterval(() => {
+        attempts++;
+        const dlg = findVisibleCommentDialog();
+        if (dlg) {
+          const dlgBox = findCommentTextbox(dlg);
+          if (dlgBox) {
+            clearInterval(pollTimer);
+            typeAndSend(dlgBox, dlg, dlg);
+            return;
+          }
+        }
+        const postBox = findCommentTextbox(postEl);
+        if (postBox) {
+          clearInterval(pollTimer);
+          typeAndSend(postBox, postEl, null);
+          return;
+        }
+        if (attempts >= 12) {
+          clearInterval(pollTimer);
+          resolve({ ok: false, reason: "Đã bấm Bình luận nhưng không hiện ô nhập (inline/dialog)" });
+        }
+      }, 300);
     });
+  }
+
+  function reportCommentResult(task, ok, errorMsg) {
+    try {
+      chrome.runtime.sendMessage(
+        {
+          type: "prophunter_comment_done",
+          payload: { lead_id: task.lead_id, text: task.text, ok: !!ok, error: errorMsg || "" }
+        },
+        () => void chrome.runtime.lastError
+      );
+    } catch (e) {}
   }
 
   function processCommentQueue() {
@@ -1173,21 +1382,28 @@
     }
     const postEl = findBuyerPostElForTask(task);
     if (!postEl) {
+      console.warn("[PropHunter] Không tìm thấy khối bài viết trên trang để tự bình luận:", task.lead_id, task.author);
+      reportCommentResult(task, false, "Không tìm thấy bài viết trên giao diện (có thể đã bị cuộn/tải lại)");
       if (commentQueue.length) processCommentQueue();
       return;
     }
 
     commentProcessing = true;
-    submitFbComment(postEl, task.text).then((ok) => {
+    updateBadge("ok", "Đang tự bình luận…");
+    submitFbComment(postEl, task.text).then((res) => {
       commentProcessing = false;
+      const ok = !!(res && res.ok);
       if (ok) {
         commentedIds.add(task.lead_id);
         if (commentedIds.size > 500) commentedIds.clear();
-        try {
-          chrome.runtime.sendMessage({ type: "prophunter_comment_done", payload: { lead_id: task.lead_id, text: task.text } }, () => void chrome.runtime.lastError);
-        } catch (e) {}
+        reportCommentResult(task, true, "");
+        updateBadge("ok", `Đã bình luận · Đọc: ${totalScannedPage}`);
+      } else {
+        const reason = (res && res.reason) || "Không rõ nguyên nhân";
+        console.warn("[PropHunter] Tự bình luận thất bại:", task.lead_id, reason);
+        reportCommentResult(task, false, reason);
       }
-      if (commentQueue.length) processCommentQueue();
+      if (commentQueue.length) setTimeout(processCommentQueue, 800);
     });
   }
 
@@ -1195,6 +1411,8 @@
   let lastFbGroupInfo = null;
   let sentFbGroupKey = "";
   function send(payload) {
+    const hasItems = !!(payload && payload.items && payload.items.length);
+    if (hasItems) pendingBatchSends++;
     try {
       if (lastFbGroupInfo && lastFbGroupInfo.group_name) {
         const gKey = `${lastFbGroupInfo.group_url}|${lastFbGroupInfo.group_name}`;
@@ -1204,6 +1422,7 @@
         }
       }
       chrome.runtime.sendMessage({ type: "prophunter_batch", payload }, (res) => {
+        if (hasItems) pendingBatchSends = Math.max(0, pendingBatchSends - 1);
         if (chrome.runtime.lastError || !res || !res.ok) {
           lastBridgeOk = false;
           updateBadge("err", "Lỗi gửi về Bridge");
@@ -1221,6 +1440,7 @@
         updateBadge("ok", `Đọc: ${totalScannedPage} · Gửi: ${totalSentPage}`);
       });
     } catch (e) {
+      if (hasItems) pendingBatchSends = Math.max(0, pendingBatchSends - 1);
       lastBridgeOk = false;
       updateBadge("err", "Cần F5 lại tab");
     }
@@ -1338,6 +1558,10 @@
           if (!isFbPostUrl(location.href)) {
             SAFE_FEED_URL = ensureChronoGroupUrl(location.href);
           }
+          if (commentProcessing) {
+            scheduleNext(4000);
+            return;
+          }
           if (closeFbPopupIfAny()) {
             scheduleNext(2500);
             return;
@@ -1348,6 +1572,7 @@
         const r = platform === "facebook" ? scanFacebook() : platform === "threads" ? scanThreads() : platform === "instagram" ? scanInstagram() : { scanned: 0, scannedPosts: 0, items: [], expanded: 0 };
         totalScannedPage += r.scanned;
         totalScannedPosts += (r.scannedPosts || 0);
+        const hasFbPostCandidates = r.items.some((it) => it && it.platform === "facebook" && it.source_type === "post");
         if (r.scanned || r.items.length) send({ scanned: r.scanned, items: r.items });
 
         if (!offline) {
@@ -1372,12 +1597,14 @@
         }
         lastScrollY = curScrollY;
 
-        // Quay vòng gọn 25-30 bài mới nhất đầu nhóm hoặc tự giải cứu nếu đứng cuộn
-        if (commentQueue.length && (totalScannedPosts >= MAX_POSTS_PER_CYCLE || totalScannedPage >= MAX_ITEMS_SCANNED_PAGE || stagnantCycles >= 5)) {
+        // Giữ nguyên màn hình chờ Bridge trả lệnh tự comment cho bài vừa gửi để không bị mất DOM
+        if (hasFbPostCandidates || commentProcessing || commentQueue.length || pendingBatchSends > 0) {
           processCommentQueue();
-          scheduleNext(15000);
+          scheduleNext(5000);
           return;
         }
+
+        // Quay vòng gọn 25-30 bài mới nhất đầu nhóm hoặc tự giải cứu nếu đứng cuộn
         if (totalScannedPosts >= MAX_POSTS_PER_CYCLE || totalScannedPage >= MAX_ITEMS_SCANNED_PAGE || stagnantCycles >= 5) {
           reloadFeed();
           return;
@@ -1407,9 +1634,22 @@
 
   updateBadge("wait", "Đang khởi động…");
   scheduleNext(rnd(2500, 5000));
-  // Tải lại đầu nhóm mỗi 5-8 phút để bắt bài viết & bình luận mới nhất
-  setTimeout(() => {
-    if (platform === "facebook" && !isScannableFbUrl()) return;
-    checkPaused((p) => { if (!p) reloadFeed(); });
-  }, rnd(5, 8) * 60 * 1000);
+  // Tải lại đầu nhóm mỗi 5-8 phút để bắt bài viết & bình luận mới nhất (không reload giữa chừng khi đang comment)
+  function schedulePeriodicReload(delayMs) {
+    setTimeout(() => {
+      if (platform === "facebook" && !isScannableFbUrl()) return;
+      if (commentProcessing || commentQueue.length || pendingBatchSends > 0) {
+        schedulePeriodicReload(15000);
+        return;
+      }
+      checkPaused((p) => {
+        if (!p && !commentProcessing && !commentQueue.length && pendingBatchSends === 0) {
+          reloadFeed();
+        } else {
+          schedulePeriodicReload(30000);
+        }
+      });
+    }, delayMs);
+  }
+  schedulePeriodicReload(rnd(5, 8) * 60 * 1000);
 })();
