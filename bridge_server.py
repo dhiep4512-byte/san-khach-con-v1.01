@@ -241,6 +241,12 @@ def init_db():
             CREATE TABLE IF NOT EXISTS commented_posts (
                 post_key TEXT PRIMARY KEY, lead_id TEXT, ts INTEGER
             );
+            CREATE TABLE IF NOT EXISTS comment_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts INTEGER, lead_id TEXT, author TEXT, url TEXT,
+                post_key TEXT, ok INTEGER, text TEXT, error TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_comment_logs_ts ON comment_logs(ts DESC);
             """
         )
         ensure_columns(c, "leads", {"contacted_ts": "INTEGER", "sla_notified": "INTEGER DEFAULT 0", "ml_adj": "INTEGER DEFAULT 0", "gsheet_pushed_ts": "INTEGER"})
@@ -1855,26 +1861,64 @@ def api_auto_comment_done():
     lead_id = (p.get("lead_id") or "").strip()
     post_key = (p.get("post_key") or "").strip()
     text = (p.get("text") or "").strip()
-    ok = p.get("ok", True)
+    ok = bool(p.get("ok", True))
     error = (p.get("error") or "").strip()
+    url = (p.get("url") or "").strip()
+    author = (p.get("author") or "").strip()
     if not lead_id:
         abort(400)
     with db() as c:
+        row = c.execute("SELECT author, url FROM leads WHERE id=?", (lead_id,)).fetchone()
+        if row:
+            if not author:
+                author = row["author"] or ""
+            if not url:
+                url = row["url"] or ""
+        ts = now_ts()
+        c.execute(
+            "INSERT INTO comment_logs(ts, lead_id, author, url, post_key, ok, text, error) VALUES(?,?,?,?,?,?,?,?)",
+            (ts, lead_id, author[:120], url[:600], post_key[:300], 1 if ok else 0, text[:500], error[:300]),
+        )
         if ok and post_key:
             c.execute(
                 "INSERT OR REPLACE INTO commented_posts(post_key, lead_id, ts) VALUES(?,?,?)",
-                (post_key, lead_id, now_ts()),
+                (post_key, lead_id, ts),
             )
-        if c.execute("SELECT 1 FROM leads WHERE id=?", (lead_id,)).fetchone():
+        if row:
+            link_part = f" | {url}" if url else ""
             if ok:
-                add_note(c, lead_id, f"Đã tự động bình luận: {text[:300]}")
-                log(f"[Tự bình luận] Thành công cho lead {lead_id}")
+                add_note(c, lead_id, f"Đã tự động bình luận: {text[:260]}{link_part}")
+                log(f"[Tự bình luận] Thành công cho lead {lead_id}{link_part}")
             else:
                 reason = error or "Không rõ nguyên nhân"
-                add_note(c, lead_id, f"Tự động bình luận thất bại: {reason[:240]}")
-                log(f"[Tự bình luận] Thất bại cho lead {lead_id}: {reason}")
+                add_note(c, lead_id, f"Tự động bình luận thất bại: {reason[:200]}{link_part}")
+                log(f"[Tự bình luận] Thất bại cho lead {lead_id}: {reason}{link_part}")
             touch(c, lead_id)
     return jsonify({"ok": True})
+
+
+@app.route("/api/auto-comment/logs", methods=["GET"])
+def api_auto_comment_logs():
+    status_f = (request.args.get("status") or "all").strip().lower()
+    try:
+        limit = max(1, min(500, int(request.args.get("limit", 200) or 200)))
+    except ValueError:
+        limit = 200
+    with db() as c:
+        ok_cnt = c.execute("SELECT COUNT(*) n FROM comment_logs WHERE ok=1").fetchone()["n"]
+        fail_cnt = c.execute("SELECT COUNT(*) n FROM comment_logs WHERE ok=0").fetchone()["n"]
+        if status_f == "ok":
+            rows = c.execute("SELECT * FROM comment_logs WHERE ok=1 ORDER BY ts DESC, id DESC LIMIT ?", (limit,)).fetchall()
+        elif status_f == "failed":
+            rows = c.execute("SELECT * FROM comment_logs WHERE ok=0 ORDER BY ts DESC, id DESC LIMIT ?", (limit,)).fetchall()
+        else:
+            rows = c.execute("SELECT * FROM comment_logs ORDER BY ts DESC, id DESC LIMIT ?", (limit,)).fetchall()
+        items = []
+        for r in rows:
+            d = dict(r)
+            d["ok"] = bool(d["ok"])
+            items.append(d)
+    return jsonify({"counts": {"total": ok_cnt + fail_cnt, "ok": ok_cnt, "failed": fail_cnt}, "logs": items})
 
 
 @app.route("/api/auth-alert", methods=["POST"])
@@ -1919,7 +1963,17 @@ def api_leads():
         st = c.execute("SELECT * FROM stats WHERE day=?", (today,)).fetchone()
         stats = dict(st) if st else {"day": today, "scanned": 0, "candidates": 0, "saved": 0, "merged": 0, "dup": 0, "ml_dropped": 0}
         unpushed = c.execute("SELECT COUNT(*) n FROM leads WHERE stage!='Rác' AND gsheet_pushed_ts IS NULL").fetchone()["n"]
-        return jsonify({"leads": [row_to_lead(r) for r in rows], "stats": stats, "server_ts": now_ts(), "paused": is_paused(c), "unpushed_gsheet": unpushed, "last_gsheet_push": kv_get(c, "last_gsheet_push")})
+        cmt_ok = c.execute("SELECT COUNT(*) n FROM comment_logs WHERE ok=1").fetchone()["n"]
+        cmt_fail = c.execute("SELECT COUNT(*) n FROM comment_logs WHERE ok=0").fetchone()["n"]
+        return jsonify({
+            "leads": [row_to_lead(r) for r in rows],
+            "stats": stats,
+            "server_ts": now_ts(),
+            "paused": is_paused(c),
+            "unpushed_gsheet": unpushed,
+            "last_gsheet_push": kv_get(c, "last_gsheet_push"),
+            "comment_counts": {"total": cmt_ok + cmt_fail, "ok": cmt_ok, "failed": cmt_fail},
+        })
 
 
 @app.route("/api/leads/manual", methods=["POST"])

@@ -1368,6 +1368,8 @@
           payload: {
             lead_id: task.lead_id,
             post_key: task.post_key || "",
+            author: task.author || "",
+            url: task.url || "",
             text: task.text,
             ok: !!ok,
             error: errorMsg || ""

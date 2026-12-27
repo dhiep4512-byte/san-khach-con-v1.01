@@ -109,6 +109,7 @@
 <nav class="tabs" role="tablist">
   <button class="tab-btn active" data-tab="workspace" onclick="switchTab('workspace')">Săn khách &amp; chốt sale <span id="tabNewCnt" class="tab-cnt">0</span></button>
   <button class="tab-btn" data-tab="contacted" onclick="switchTab('contacted')">Đã nhắn tin <span id="tabContactedCnt" class="tab-cnt">0</span></button>
+  <button class="tab-btn" data-tab="comments" onclick="switchTab('comments')">Lịch sử comment <span id="tabCmtCnt" class="tab-cnt">0</span></button>
   <button class="tab-btn" data-tab="inventory" onclick="switchTab('inventory')">Kho hàng</button>
   <button class="tab-btn" data-tab="report" onclick="switchTab('report')">Báo cáo</button>
   <button class="tab-btn" data-tab="market" onclick="switchTab('market')">Nhu cầu thị trường</button>
@@ -162,6 +163,39 @@
     </div>
     <div class="box"><h4>Đến hạn chăm lại</h4><div id="followupBox" class="meta">Chưa có khách đến hạn.</div></div>
     <div class="box"><h4>Nhật ký phiên làm việc</h4><div id="activityLog" class="meta" style="display:flex;flex-direction:column;gap:4px"></div></div>
+  </div>
+</div>
+
+<!-- TAB COMMENTS -->
+<div id="tab-comments" class="page hidden">
+  <div class="box">
+    <div class="row">
+      <div class="tools seg">
+        <span class="meta">Trạng thái bình luận:</span>
+        <button class="cmt-filter on" data-f="all" onclick="setCmtFilter('all')">Tất cả (<span id="cmtAllCnt">0</span>)</button>
+        <button class="cmt-filter" data-f="ok" onclick="setCmtFilter('ok')">Thành công (<span id="cmtOkCnt">0</span>)</button>
+        <button class="cmt-filter" data-f="failed" onclick="setCmtFilter('failed')">Không thành công (<span id="cmtFailCnt">0</span>)</button>
+      </div>
+      <button onclick="loadCommentLogs()">Làm mới</button>
+    </div>
+  </div>
+  <div class="box">
+    <div class="scroll-x">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:125px">Thời gian</th>
+            <th style="width:140px">Trạng thái</th>
+            <th style="width:150px">Khách hàng</th>
+            <th>Nội dung bình luận / Lý do lỗi</th>
+            <th style="width:220px">Link bài viết</th>
+          </tr>
+        </thead>
+        <tbody id="cmtLogsBody">
+          <tr><td colspan="5" class="meta">Chưa có lịch sử bình luận.</td></tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 </div>
 
@@ -493,6 +527,15 @@ async function poll() {
     setBridge(true); stats = d.stats;
     renderPause(!!d.paused);
     renderSheetBtn(d.unpushed_gsheet || 0);
+    if (d.comment_counts) {
+      const cc = d.comment_counts;
+      const badgeText = cc.failed > 0 ? `${cc.ok}/${cc.failed}` : String(cc.total || 0);
+      if ($("#tabCmtCnt")) $("#tabCmtCnt").textContent = badgeText;
+      if (window._lastCmtTotal !== cc.total) {
+        window._lastCmtTotal = cc.total;
+        if ($("#tab-comments") && !$("#tab-comments").classList.contains("hidden")) loadCommentLogs();
+      }
+    }
     $("#statBadge").textContent = `Hôm nay: ${stats.scanned} quét · ${stats.saved} khách`;
     const fresh = []; let changed = false, detailChanged = false;
     for (const l of d.leads) {
@@ -1133,10 +1176,67 @@ async function openLaunchLinks(worker) {
   } catch (e) { toast("Không gọi được Bridge."); }
 }
 
+/* ---------- lịch sử tự động bình luận ---------- */
+let cmtFilter = "all";
+let cmtLogsCache = [];
+function fmtTimeShort(ts) {
+  if (!ts) return "—";
+  const d = new Date(ts * 1000);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${p(d.getHours())}:${p(d.getMinutes())} ${p(d.getDate())}/${p(d.getMonth() + 1)}`;
+}
+function setCmtFilter(f) {
+  cmtFilter = f || "all";
+  document.querySelectorAll(".cmt-filter").forEach((b) => b.classList.toggle("on", b.dataset.f === cmtFilter));
+  loadCommentLogs();
+}
+async function loadCommentLogs() {
+  try {
+    const d = await api(`/api/auto-comment/logs?status=${encodeURIComponent(cmtFilter)}&limit=300`);
+    const c = d.counts || { total: 0, ok: 0, failed: 0 };
+    cmtLogsCache = d.logs || [];
+    if ($("#cmtAllCnt")) $("#cmtAllCnt").textContent = c.total;
+    if ($("#cmtOkCnt")) $("#cmtOkCnt").textContent = c.ok;
+    if ($("#cmtFailCnt")) $("#cmtFailCnt").textContent = c.failed;
+    if ($("#tabCmtCnt")) $("#tabCmtCnt").textContent = c.failed > 0 ? `${c.ok}/${c.failed}` : String(c.total);
+    renderCommentLogs();
+  } catch (e) {
+    if ($("#cmtLogsBody")) $("#cmtLogsBody").innerHTML = `<tr><td colspan="5" class="meta">Không tải được lịch sử bình luận.</td></tr>`;
+  }
+}
+function renderCommentLogs() {
+  const tb = $("#cmtLogsBody");
+  if (!tb) return;
+  if (!cmtLogsCache.length) {
+    tb.innerHTML = `<tr><td colspan="5" class="meta">Chưa có lượt bình luận nào trong mục này.</td></tr>`;
+    return;
+  }
+  tb.innerHTML = cmtLogsCache.map((x) => {
+    const stHtml = x.ok
+      ? `<span class="pill">Thành công</span>`
+      : `<span class="pill late">Không thành công</span>`;
+    const detail = x.ok
+      ? esc(x.text || "—")
+      : `<div style="color:var(--danger);font-weight:600">${esc(x.error || "Không rõ nguyên nhân")}</div>` +
+        (x.text ? `<div class="meta" style="margin-top:2px">Mẫu dự định gửi: ${esc(x.text)}</div>` : "");
+    const u = safeUrl(x.url);
+    const linkHtml = u
+      ? `<a href="${esc(viewTabUrl(u))}" target="_blank" rel="noopener">Mở bài viết ↗</a><div class="meta" style="word-break:break-all;font-size:11px;margin-top:2px">${esc(u.length > 65 ? u.slice(0, 65) + "…" : u)}</div>`
+      : `<span class="meta">Không có link</span>`;
+    return `<tr>
+      <td class="meta">${esc(fmtTimeShort(x.ts))}</td>
+      <td>${stHtml}</td>
+      <td><b>${esc(x.author || "—")}</b></td>
+      <td>${detail}</td>
+      <td>${linkHtml}</td>
+    </tr>`;
+  }).join("");
+}
+
 function switchTab(name, keepSelection) {
   const isLeadView = (name === "workspace" || name === "contacted");
   const panelName = isLeadView ? "workspace" : name;
-  ["workspace", "inventory", "report", "market", "links", "settings"].forEach((t) => $("#tab-" + t).classList.toggle("hidden", t !== panelName));
+  ["workspace", "comments", "inventory", "report", "market", "links", "settings"].forEach((t) => $("#tab-" + t).classList.toggle("hidden", t !== panelName));
   document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
   if (isLeadView) {
     workspaceMode = (name === "contacted") ? "contacted" : "new";
@@ -1150,7 +1250,7 @@ function switchTab(name, keepSelection) {
       renderDetail();
     }
   }
-  if (name === "report") renderReport(); if (name === "market") loadMarket(); if (name === "inventory") loadInventory(); if (name === "links") loadLaunchLinks(); if (name === "settings") { loadConfig(); loadBlocked(); loadMl(); }
+  if (name === "comments") loadCommentLogs(); if (name === "report") renderReport(); if (name === "market") loadMarket(); if (name === "inventory") loadInventory(); if (name === "links") loadLaunchLinks(); if (name === "settings") { loadConfig(); loadBlocked(); loadMl(); }
 }
 document.addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
