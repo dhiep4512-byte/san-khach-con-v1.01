@@ -1365,18 +1365,29 @@
       chrome.runtime.sendMessage(
         {
           type: "prophunter_comment_done",
-          payload: { lead_id: task.lead_id, text: task.text, ok: !!ok, error: errorMsg || "" }
+          payload: {
+            lead_id: task.lead_id,
+            post_key: task.post_key || "",
+            text: task.text,
+            ok: !!ok,
+            error: errorMsg || ""
+          }
         },
         () => void chrome.runtime.lastError
       );
     } catch (e) {}
   }
 
+  function getCommentTaskKey(task) {
+    return (task && (task.task_id || task.post_key || task.url || task.lead_id)) || "";
+  }
+
   function processCommentQueue() {
     if (platform !== "facebook" || commentProcessing || !commentQueue.length) return;
 
     const task = commentQueue.shift();
-    if (!task || commentedIds.has(task.lead_id)) {
+    const taskKey = getCommentTaskKey(task);
+    if (!task || !taskKey || commentedIds.has(taskKey)) {
       if (commentQueue.length) processCommentQueue();
       return;
     }
@@ -1394,7 +1405,7 @@
       commentProcessing = false;
       const ok = !!(res && res.ok);
       if (ok) {
-        commentedIds.add(task.lead_id);
+        commentedIds.add(taskKey);
         if (commentedIds.size > 500) commentedIds.clear();
         reportCommentResult(task, true, "");
         updateBadge("ok", `Đã bình luận · Đọc: ${totalScannedPage}`);
@@ -1432,7 +1443,8 @@
         totalSentPage += (payload.items || []).length;
         const tasks = (res.data && res.data.comment_tasks) || [];
         for (const t of tasks) {
-          if (t && t.lead_id && !commentedIds.has(t.lead_id) && !commentQueue.some((q) => q.lead_id === t.lead_id)) {
+          const tk = getCommentTaskKey(t);
+          if (t && tk && !commentedIds.has(tk) && !commentQueue.some((q) => getCommentTaskKey(q) === tk)) {
             commentQueue.push(t);
           }
         }

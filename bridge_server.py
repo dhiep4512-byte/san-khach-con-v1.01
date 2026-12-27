@@ -238,6 +238,9 @@ def init_db():
                 saved INTEGER DEFAULT 0, merged INTEGER DEFAULT 0, dup INTEGER DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+            CREATE TABLE IF NOT EXISTS commented_posts (
+                post_key TEXT PRIMARY KEY, lead_id TEXT, ts INTEGER
+            );
             """
         )
         ensure_columns(c, "leads", {"contacted_ts": "INTEGER", "sla_notified": "INTEGER DEFAULT 0", "ml_adj": "INTEGER DEFAULT 0", "gsheet_pushed_ts": "INTEGER"})
@@ -1392,9 +1395,17 @@ def process_item(c, cfg, p, force=False):
     lead_hash = make_hash(f"{content}|{parent_content[:80]}" if source_type == "comment" and parent_content else content, author)
     if force:
         lead_hash = hashlib.md5((lead_hash + str(time.time())).encode()).hexdigest()
-    if c.execute("SELECT 1 FROM leads WHERE hash=?", (lead_hash,)).fetchone():
+    dup_row = c.execute("SELECT id, score, author FROM leads WHERE hash=?", (lead_hash,)).fetchone()
+    if dup_row:
         bump_stat(c, "dup")
-        return "duplicate", {}
+        return "duplicate", {
+            "id": dup_row["id"],
+            "score": dup_row["score"],
+            "author": author,
+            "content": content,
+            "url": url,
+            "post_hash": lead_hash,
+        }
 
     since_active = now_ts() - 14 * 86400
     same_active = c.execute(
@@ -1415,7 +1426,14 @@ def process_item(c, cfg, p, force=False):
             c.execute("UPDATE leads SET bmin=?, bmax=? WHERE id=?", (ev["bmin"], ev["bmax"], same_active["id"]))
         touch(c, same_active["id"])
         bump_stat(c, "merged")
-        return "merged", {"id": same_active["id"]}
+        return "merged", {
+            "id": same_active["id"],
+            "score": ev["score"],
+            "author": author,
+            "content": content,
+            "url": url,
+            "post_hash": lead_hash,
+        }
 
     prev_closed = c.execute(
         "SELECT stage FROM leads WHERE stage IN ('Đã chốt','Không hợp') "
@@ -1441,7 +1459,7 @@ def process_item(c, cfg, p, force=False):
     log(f"+1 [{source_type.upper()}] ({ev['score']}/10) {author} | SĐT: {ev['phone'] or 'không'} | {platform}")
     matches = matches_for_lead(c, lead, limit=2)
     alert_lead(cfg, lead, matches)
-    return "ok", {"id": lead_id, "score": ev["score"], "lead": lead, "matches": matches}
+    return "ok", {"id": lead_id, "score": ev["score"], "lead": lead, "matches": matches, "post_hash": lead_hash}
 
 
 
@@ -1754,6 +1772,20 @@ def remember_group_name(c, cfg, raw_url, raw_name):
     kv_set(c, "config", stored)
 
 
+def is_real_fb_post_url(url):
+    u = (url or "").strip()
+    if not u:
+        return False
+    return bool(re.search(r"/(?:posts|permalink)/|pfbid[a-z0-9]+|[?&](?:multi_permalinks|story_fbid)=", u, re.I))
+
+
+def comment_post_key(url, post_hash):
+    u = (url or "").strip()
+    if is_real_fb_post_url(u):
+        return "url:" + u.rstrip("/")
+    return "hash:" + (post_hash or "")
+
+
 @app.route("/webhook/batch", methods=["POST"])
 def webhook_batch():
     global LAST_SCAN_TS, HEARTBEAT_ALERTED
@@ -1780,20 +1812,37 @@ def webhook_batch():
             if isinstance(p, dict):
                 status, extra = process_item(c, cfg, p)
                 counts[status] = counts.get(status, 0) + 1
-                if status == "ok" and auto_cmt and p.get("source_type") != "comment" and p.get("platform") == "facebook":
+                if auto_cmt and p.get("source_type") != "comment" and p.get("platform") == "facebook":
                     lead = extra.get("lead")
-                    if lead and lead["score"] >= min_cmt_score:
-                        cmt_text = build_comment_text(cfg)
-                        if cmt_text:
-                            comment_tasks.append({
-                                "lead_id": lead["id"],
-                                "author": lead["author"],
-                                "content_hint": lead["content"][:80],
-                                "url": lead["url"],
-                                "text": cmt_text,
-                            })
-                        else:
-                            log(f"[Tự bình luận] Bỏ qua lead {lead['id']} ({lead['author']}) vì chưa có mẫu bình luận trong Cài đặt!")
+                    lead_id = (lead["id"] if lead else extra.get("id")) or ""
+                    lead_score = int((lead["score"] if lead else extra.get("score")) or 0)
+                    lead_author = (lead["author"] if lead else extra.get("author")) or ""
+                    lead_content = (lead["content"] if lead else extra.get("content")) or ""
+                    lead_url = (lead["url"] if lead else extra.get("url")) or ""
+                    post_hash = extra.get("post_hash") or ""
+                    can_comment = (
+                        status in ("ok", "merged")
+                        or (status == "duplicate" and is_real_fb_post_url(lead_url))
+                    )
+                    if can_comment and lead_id and lead_score >= min_cmt_score:
+                        post_key = comment_post_key(lead_url, post_hash)
+                        already_commented = bool(
+                            post_key and c.execute("SELECT 1 FROM commented_posts WHERE post_key=?", (post_key,)).fetchone()
+                        )
+                        if not already_commented:
+                            cmt_text = build_comment_text(cfg)
+                            if cmt_text:
+                                comment_tasks.append({
+                                    "task_id": post_key or lead_id,
+                                    "post_key": post_key,
+                                    "lead_id": lead_id,
+                                    "author": lead_author,
+                                    "content_hint": lead_content[:80],
+                                    "url": lead_url,
+                                    "text": cmt_text,
+                                })
+                            else:
+                                log(f"[Tự bình luận] Bỏ qua lead {lead_id} ({lead_author}) vì chưa có mẫu bình luận trong Cài đặt!")
     if scanned > 0 or items:
         cmt_info = f" | lệnh comment: {len(comment_tasks)}" if comment_tasks else ""
         log(f"[Quét] +{max(scanned, len(items))} bài | ứng viên: {len(items)} | lưu: {counts['ok']} | lọc: {counts['filtered']} | trùng: {counts['duplicate']}{cmt_info}")
@@ -1804,12 +1853,18 @@ def webhook_batch():
 def api_auto_comment_done():
     p = request.get_json(silent=True) or {}
     lead_id = (p.get("lead_id") or "").strip()
+    post_key = (p.get("post_key") or "").strip()
     text = (p.get("text") or "").strip()
     ok = p.get("ok", True)
     error = (p.get("error") or "").strip()
     if not lead_id:
         abort(400)
     with db() as c:
+        if ok and post_key:
+            c.execute(
+                "INSERT OR REPLACE INTO commented_posts(post_key, lead_id, ts) VALUES(?,?,?)",
+                (post_key, lead_id, now_ts()),
+            )
         if c.execute("SELECT 1 FROM leads WHERE id=?", (lead_id,)).fetchone():
             if ok:
                 add_note(c, lead_id, f"Đã tự động bình luận: {text[:300]}")
